@@ -282,11 +282,15 @@
   .seg { display: inline-flex; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; background: #fff; }
   .seg button { border: 0; background: #fff; padding: 8px 14px; font-size: 11px; cursor: pointer; font-family: inherit; }
   .seg button.on { background: #0b1d51; color: #fff; font-weight: 600; }
+  .menu-btn { display: none; }
   @media (max-width: 800px) {
-    #mainApp { margin: 0; padding: 12px; }
-    .tabs { position: static; width: auto; flex-direction: row; overflow-x: auto; padding: 8px; border-radius: 10px; margin-bottom: 12px; }
-    .tabs .brand-s, .grp-l, .side-bottom { display: none !important; } .tabs .tab { width: auto; white-space: nowrap; }
-    .stats4 { grid-template-columns: 1fr 1fr; }
+    #mainApp { margin: 0; padding: 58px 12px 12px; }
+    .menu-btn { display: flex; position: fixed; top: 10px; left: 10px; z-index: 30; width: 40px; height: 40px; border: 0; border-radius: 10px;
+                background: #0b1d51; color: #f5b82e; font-size: 20px; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+    .tabs { width: 250px; transform: translateX(-100%); transition: transform .25s; }
+    .tabs.open { transform: translateX(0); box-shadow: 4px 0 24px rgba(0,0,0,.35); }
+    .scrim { display: none; position: fixed; inset: 0; background: rgba(15,23,42,.45); z-index: 15; } .scrim.open { display: block; }
+    .stats4 { grid-template-columns: 1fr 1fr; } .stats2 { grid-template-columns: 1fr; }
   }
   .empty { text-align: center; padding: 40px; color: #94a3b8; font-size: 14px; }
 
@@ -341,6 +345,8 @@
 
 <!-- ============ MAIN APP ============ -->
 <div id="mainApp" class="container" style="display:none">
+  <button class="menu-btn" onclick="toggleMenu()">☰</button>
+  <div class="scrim" id="scrim" onclick="toggleMenu()"></div>
   <header>
     <h1>Selamat datang, <span id="userInfo"></span> (<span id="roleLabel"></span>)</h1>
     <p>Ringkasan keuangan seluruh lapak. Angka hanya menghitung transaksi yang tersimpan.</p>
@@ -745,6 +751,7 @@ function switchTab(name, btn) {
   if (name === 'riwayat') loadRiwayat();
   if (name === 'layanan') loadLayanan();
   document.getElementById('periodBar').style.display = (name === 'laporan' || name === 'transaksi') ? 'flex' : 'none';
+  document.querySelector('.tabs').classList.remove('open'); $('scrim').classList.remove('open');
   $('statsKasir').style.display = (name === 'kasir' || name === 'riwayat') ? '' : 'none';
   if (name === 'laporan') loadLaporan();
   if (name === 'transaksi') { loadKategori().then(isiKategoriSelect); loadKas(); }
@@ -1040,6 +1047,7 @@ async function loadLaporan() {
   const mx = Math.max(1, ...rows.flatMap(e => [e.m, e.k]));
   $('chartLapak').innerHTML = rows.map(e => `<div class="grp"><div class="bars"><i class="bg" style="height:${e.m / mx * 100}%" title="${rp(e.m)}"></i><i class="br" style="height:${e.k / mx * 100}%" title="${rp(e.k)}"></i></div><span>${ln(e.id)}</span></div>`).join('');
 }
+function toggleMenu() { document.querySelector('.tabs').classList.toggle('open'); $('scrim').classList.toggle('open'); }
 function setPeriode(v) {
   $('lapPeriode').value = v;
   document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('on', b.dataset.p === v)); refreshPeriode();
