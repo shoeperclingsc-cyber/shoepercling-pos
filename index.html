@@ -376,12 +376,12 @@
     <div class="grp-l">Ringkasan &amp; Saldo</div>
     <button class="tab" id="tabBtn-laporan" onclick="switchTab('laporan', this)"><span class="ic">📊</span>Beranda Keuangan</button>
     <div class="grp-l">Operasional &amp; Kas</div>
-    <button class="tab" id="tabBtn-kasir" onclick="switchTab('kasir', this)"><span class="ic">👟</span>Input Treatment</button>
-    <button class="tab" id="tabBtn-transaksi" onclick="switchTab('transaksi', this)"><span class="ic">💰</span>Input Transaksi</button>
+    <button class="tab" id="tabBtn-kasir" onclick="switchTab('kasir', this)"><span class="ic">👟</span>Input Order</button>
+    <button class="tab" id="tabBtn-layanan" onclick="switchTab('layanan', this)"><span class="ic">🧴</span>Daftar Layanan</button>
+    <button class="tab" id="tabBtn-transaksi" onclick="switchTab('transaksi', this)"><span class="ic">💰</span>Riwayat Keuangan</button>
     <button class="tab" id="tabBtn-gaji" onclick="switchTab('gaji', this)"><span class="ic">👥</span>Input Gaji</button>
     <button class="tab" id="tabBtn-riwayat" onclick="switchTab('riwayat', this)"><span class="ic">🧾</span>Riwayat Treatment</button>
     <div class="grp-l">Data &amp; Kategori</div>
-    <button class="tab" id="tabBtn-layanan" onclick="switchTab('layanan', this)"><span class="ic">🧴</span>Layanan &amp; Harga</button>
     <button class="tab" id="tabBtn-kategori" onclick="switchTab('kategori', this)"><span class="ic">🏷️</span>Kategori Transaksi</button>
     <button class="tab" id="tabBtn-lapak" onclick="switchTab('lapak', this)"><span class="ic">🏪</span>Manajemen Lapak</button>
     <div class="grp-l">Laporan &amp; Sistem</div>
@@ -429,18 +429,7 @@
 
   <!-- TAB TRANSAKSI -->
   <div id="tab-transaksi" class="panel hidden">
-    <h2>Input Transaksi</h2>
-    <div id="trxAlert"></div>
-    <div class="form-grid">
-      <div class="form-group"><label>Tanggal</label><input type="date" id="tTgl"></div>
-      <div class="form-group"><label>Lapak</label><select id="tLapak"></select></div>
-      <div class="form-group"><label>Jenis</label><select id="tJenis" onchange="isiKategoriSelect()"><option value="keluar">Pengeluaran</option><option value="masuk">Pemasukan</option></select></div>
-      <div class="form-group"><label>Kategori</label><select id="tKategori"></select></div>
-      <div class="form-group"><label>Nominal (Rp)</label><input type="number" id="tNominal" min="0"></div>
-      <div class="form-group"><label>Keterangan</label><input type="text" id="tKet" placeholder="Contoh: beli sabun"></div>
-    </div>
-    <button class="btn btn-primary" onclick="simpanKas()">💾 Simpan Transaksi</button>
-    <h2 style="margin-top:28px">Riwayat Pemasukan &amp; Pengeluaran</h2>
+    <h2>Riwayat Pemasukan &amp; Pengeluaran</h2>
     <div class="row">
       <button class="btn btn-green btn-sm" onclick="exportExcel()">⬇️ Excel</button>
       <button class="btn btn-red btn-sm" onclick="exportPDF()">⬇️ PDF</button>
@@ -561,6 +550,7 @@
   <!-- TAB LAYANAN -->
   <div id="tab-layanan" class="panel hidden">
     <h2>Daftar Layanan</h2>
+    <p style="font-size:12px;color:#64748b;margin:-8px 0 14px">Tambah layanan baru beserta harganya. Order pelanggan diinput lewat menu Input Order (Kasir).</p>
     <div id="layananAlert"></div>
     <div class="form-grid">
       <div class="form-group">
@@ -621,7 +611,7 @@ let layananList = [];
 
 // ============ ROLE ============
 const ROLES = {
-  director: { label: 'Director', tabs: ['laporan', 'kasir', 'layanan', 'riwayat', 'transaksi', 'gaji', 'kategori', 'aktivitas', 'backup', 'lapak', 'akun'], canFinish: true,  hint: 'Akses penuh: laporan, transaksi, gaji, backup, akun.' },
+  director: { label: 'Director', tabs: ['laporan', 'layanan', 'riwayat', 'transaksi', 'gaji', 'kategori', 'aktivitas', 'backup', 'lapak', 'akun'], canFinish: true,  hint: 'Akses penuh: laporan, transaksi, gaji, backup, akun.' },
   admin:    { label: 'Admin',    tabs: ['kasir', 'layanan', 'riwayat'], canFinish: true,  hint: 'Kelola layanan, transaksi, dan status.' },
   kasir:    { label: 'Kasir',    tabs: ['kasir', 'riwayat'],            canFinish: false, hint: 'Input treatment baru dan lihat riwayat.' },
   teknisi:  { label: 'Teknisi',  tabs: ['riwayat'],                     canFinish: true,  hint: 'Lihat antrian cucian dan tandai selesai.' }
@@ -731,7 +721,6 @@ function showApp() {
   document.getElementById('inKeluar').value = besok;
 
   document.getElementById('lapTgl').value = today;
-  document.getElementById('tTgl').value = today;
   document.getElementById('gTgl').value = today;
   document.getElementById('gPeriode').value = today.slice(0, 7);
   $('inLapakWrap').style.display = currentLapak ? 'none' : '';
@@ -754,7 +743,7 @@ function switchTab(name, btn) {
   document.querySelector('.tabs').classList.remove('open'); $('scrim').classList.remove('open');
   $('statsKasir').style.display = (name === 'kasir' || name === 'riwayat') ? '' : 'none';
   if (name === 'laporan') loadLaporan();
-  if (name === 'transaksi') { loadKategori().then(isiKategoriSelect); loadKas(); }
+  if (name === 'transaksi') loadKas();
   if (name === 'gaji') loadGaji();
   if (name === 'kategori') loadKategori();
   if (name === 'aktivitas') loadAktivitas();
@@ -965,7 +954,7 @@ async function loadLapakList() {
   const opt = lapakList.map(l => `<option value="${l.id}">${l.nama}</option>`).join('');
   const cur = $('lapFilter').value;
   $('lapFilter').innerHTML = '<option value="">Semua Lapak</option>' + opt; $('lapFilter').value = cur;
-  ['tLapak', 'gLapak', 'inLapak'].forEach(i => $(i).innerHTML = opt);
+  ['gLapak', 'inLapak'].forEach(i => $(i).innerHTML = opt);
   $('aLapak').innerHTML = '<option value="">Semua lapak</option>' + opt;
 }
 function renderLapak() {
@@ -1067,10 +1056,6 @@ async function loadKategori() {
     `<tr><td>${k.nama}</td><td>${k.jenis === 'masuk' ? 'Pemasukan' : 'Pengeluaran'}</td><td><button class="btn btn-danger" onclick="hapusKategori(${k.id})">Hapus</button></td></tr>`).join('')
     : '<tr><td colspan="3" class="empty">Belum ada kategori</td></tr>';
 }
-function isiKategoriSelect() {
-  const j = $('tJenis').value;
-  $('tKategori').innerHTML = kategoriList.filter(k => k.jenis === j).map(k => `<option>${k.nama}</option>`).join('') || '<option>Lainnya</option>';
-}
 async function simpanKategori() {
   const nama = $('kNama').value.trim(); if (!nama) return;
   const { error } = await db.from('kategori').insert({ nama, jenis: $('kJenis').value });
@@ -1080,15 +1065,6 @@ async function simpanKategori() {
 async function hapusKategori(id) {
   if (!confirm('Hapus kategori ini?')) return;
   await db.from('kategori').delete().eq('id', id); logAct('Hapus kategori #' + id); loadKategori();
-}
-async function simpanKas() {
-  const nominal = parseInt($('tNominal').value) || 0;
-  if (nominal <= 0) { note('trxAlert', 'Nominal wajib diisi', false); return; }
-  const row = { tanggal: $('tTgl').value, jenis: $('tJenis').value, kategori: $('tKategori').value, keterangan: $('tKet').value.trim(), nominal, created_by: currentUser.email, lapak_id: parseInt($('tLapak').value) || null };
-  const { error } = await db.from('kas').insert(row);
-  if (error) { note('trxAlert', 'Gagal: ' + error.message, false); return; }
-  logAct('Input ' + (row.jenis === 'masuk' ? 'pemasukan ' : 'pengeluaran ') + rp(nominal) + ' (' + row.kategori + ')');
-  $('tNominal').value = ''; $('tKet').value = ''; note('trxAlert', '✅ Transaksi tersimpan', true); loadKas();
 }
 async function loadKas() {
   refreshRangeText();
