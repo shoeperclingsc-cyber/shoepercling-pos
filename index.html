@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ShoeperCling.SC — Financial Management System</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: #f0f4f8;
+    color: #1e293b;
+    padding: 20px;
+  }
+  .container { max-width: 1100px; margin: 0 auto; }
+  header {
+    background: linear-gradient(135deg, #0ea5e9, #0369a1);
+    color: white;
+    padding: 20px 24px;
+    border-radius: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    box-shadow: 0 4px 16px rgba(14,165,233,.3);
+  }
+  header h1 { font-size: 22px; }
+  header .user { font-size: 13px; opacity: .9; }
+  header button {
+    background: rgba(255,255,255,.2);
+    border: 1px solid rgba(255,255,255,.4);
+    color: white;
+    padding: 8px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  header button:hover { background: rgba(255,255,255,.3); }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  .stat-card {
+    background: white;
+    padding: 18px;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.06);
+    border-left: 4px solid #0ea5e9;
+  }
+  .stat-card .label { font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: .5px; }
+  .stat-card .value { font-size: 24px; font-weight: 700; color: #0f172a; margin-top: 6px; }
+
+  .tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+    border-bottom: 2px solid #e2e8f0;
+  }
+  .tab {
+    padding: 12px 20px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+    color: #64748b;
+    border-bottom: 3px solid transparent;
+    margin-bottom: -2px;
+  }
+  .tab.active { color: #0ea5e9; border-bottom-color: #0ea5e9; }
+
+  .panel {
+    background: white;
+    padding: 24px;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.06);
+  }
+  .panel.hidden { display: none; }
+
+  h2 { font-size: 18px; margin-bottom: 16px; color: #0f172a; }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  .form-group { display: flex; flex-direction: column; }
+  .form-group label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #475569;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+  }
+  .form-group input, .form-group select {
+    padding: 10px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 14px;
+    font-family: inherit;
+  }
+  .form-group input:focus, .form-group select:focus {
+    outline: none;
+    border-color: #0ea5e9;
+    box-shadow: 0 0 0 3px rgba(14,165,233,.15);
+  }
+
+  .btn {
+    padding: 12px 24px;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .btn-primary { background: #0ea5e9; color: white; }
+  .btn-primary:hover { background: #0284c7; }
+  .btn-primary:disabled { background: #94a3b8; cursor: not-allowed; }
+  .btn-danger { background: #ef4444; color: white; padding: 6px 12px; font-size: 12px; }
+  .btn-danger:hover { background: #dc2626; }
+
+  .total-box {
+    background: #f0f9ff;
+    border: 2px dashed #0ea5e9;
+    border-radius: 12px;
+    padding: 16px;
+    text-align: center;
+    margin-bottom: 16px;
+  }
+  .total-box .label { font-size: 12px; color: #0369a1; text-transform: uppercase; }
+  .total-box .value { font-size: 28px; font-weight: 800; color: #0369a1; margin-top: 4px; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  th {
+    background: #f8fafc;
+    padding: 12px;
+    text-align: left;
+    font-weight: 600;
+    color: #475569;
+    border-bottom: 2px solid #e2e8f0;
+    font-size: 12px;
+    text-transform: uppercase;
+  }
+  td {
+    padding: 12px;
+    border-bottom: 1px solid #f1f5f9;
+  }
+  tr:hover td { background: #f8fafc; }
+
+  .badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .badge-proses { background: #fef3c7; color: #92400e; }
+  .badge-selesai { background: #d1fae5; color: #065f46; }
+
+  .alert {
+    padding: 12px 16px;
+    border-radius: 8px;
+    margin-bottom: 16px;
+    font-size: 13px;
+  }
+  .alert-error { background: #fee2e2; color: #991b1b; border-left: 4px solid #ef4444; }
+  .alert-success { background: #d1fae5; color: #065f46; border-left: 4px solid #10b981; }
+
+  /* ===== LOGIN (biru muda) ===== */
+  body.login-mode {
+    background: linear-gradient(180deg, #e0f2fe 0%, #f0f9ff 100%);
+    min-height: 100vh;
+  }
+  .login-screen {
+    max-width: 420px;
+    margin: 0 auto;
+    padding-top: 8vh;
+  }
+  .brand { text-align: center; margin-bottom: 22px; }
+  .brand .logo {
+    width: 84px; height: 84px; margin: 0 auto 14px;
+    border-radius: 24px;
+    background: linear-gradient(135deg, #38bdf8, #0284c7);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 10px 24px rgba(14,165,233,.35);
+  }
+  .brand .logo svg { width: 52px; height: 52px; }
+  .brand h1 { font-size: 26px; color: #0c4a6e; letter-spacing: .3px; }
+  .brand h1 span { color: #0ea5e9; }
+  .brand .tagline { font-size: 13px; color: #0284c7; font-style: italic; margin-top: 2px; }
+  .brand h2 { font-size: 18px; color: #0c4a6e; margin: 16px 0 4px; }
+  .brand p { font-size: 13px; color: #64748b; }
+  .login-card {
+    background: #fff;
+    border-radius: 20px;
+    padding: 28px 24px;
+    box-shadow: 0 8px 32px rgba(2,132,199,.12);
+    border: 1px solid #e0f2fe;
+  }
+  .login-card .form-group { margin-bottom: 14px; }
+  .login-card .form-group label { text-transform: none; font-size: 13px; color: #334155; }
+  .login-card .btn { width: 100%; margin-top: 4px; }
+  .login-card .btn-primary { background: #0ea5e9; box-shadow: 0 4px 12px rgba(14,165,233,.3); }
+  .login-card .btn-primary:hover { background: #0284c7; }
+  .role-title {
+    margin-top: 22px; padding-top: 18px; border-top: 1px solid #e2e8f0;
+    font-size: 12px; font-weight: 700; color: #7c93ad; letter-spacing: .6px; text-transform: uppercase;
+  }
+  .role-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .role-btn {
+    padding: 12px 8px; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px;
+    font-size: 14px; font-family: inherit; color: #1e293b; cursor: pointer;
+    transition: all .15s; display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .role-btn:hover { border-color: #0ea5e9; background: #f0f9ff; }
+  .role-btn.active { background: #e0f2fe; border-color: #0ea5e9; color: #0369a1; font-weight: 700; box-shadow: 0 0 0 3px rgba(14,165,233,.15); }
+  .role-hint { font-size: 12px; color: #64748b; margin-top: 10px; text-align: center; }
+  .role-chip { display:inline-block; background: rgba(255,255,255,.25); padding: 2px 10px; border-radius: 20px; font-size: 12px; margin-left: 6px; }
+  .btn-success { background: #10b981; color: white; padding: 6px 12px; font-size: 12px; }
+  .btn-success:hover { background: #059669; }
+
+  .tabs { overflow-x: auto; white-space: nowrap; }
+  .tab { flex: none; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
+  .row select, .row input { padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; font-family: inherit; }
+  #periodBar { display: none; background: #fff; padding: 12px 16px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.06); margin-bottom: 14px; }
+  .btn-sm { padding: 9px 14px; font-size: 13px; }
+  .btn-green { background: #16a34a; color: #fff; } .btn-red { background: #dc2626; color: #fff; }
+  .tbl-wrap { overflow-x: auto; }
+  .empty { text-align: center; padding: 40px; color: #94a3b8; font-size: 14px; }
+
+  @media (max-width: 600px) {
+    header { flex-direction: column; gap: 12px; text-align: center; }
+    .form-grid { grid-template-columns: 1fr; }
+    table { font-size: 12px; }
+    th, td { padding: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ LOGIN SCREEN ============ -->
+<div id="loginScreen" class="login-screen">
+  <div class="brand">
+    <div class="logo">
+      <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M8 40c0-3 2-5 5-5h6l8-12c1-2 4-2 5 0l3 6c1 2 3 3 5 4l12 4c3 1 5 4 5 7v3H8v-7z" fill="#fff"/>
+        <rect x="6" y="48" width="52" height="6" rx="3" fill="#bae6fd"/>
+        <path d="M44 14l1.8 4.2L50 20l-4.2 1.8L44 26l-1.8-4.2L38 20l4.2-1.8L44 14z" fill="#fde68a"/>
+      </svg>
+    </div>
+    <h1>ShoeperCling<span>.SC</span></h1>
+    <div class="tagline">Clean. Care. Shine.</div>
+    <h2>Financial Management System</h2>
+    <p>Masuk dengan akun yang sudah terdaftar.</p>
+  </div>
+
+  <div class="login-card">
+    <div id="loginAlert"></div>
+    <div class="form-group">
+      <label>Email</label>
+      <input type="email" id="loginEmail" placeholder="nama@shoepercling.com" autocomplete="username">
+    </div>
+    <div class="form-group">
+      <label>Password</label>
+      <input type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password">
+    </div>
+    <button class="btn btn-primary" id="btnLogin" onclick="doLogin()">Masuk</button>
+
+    <div class="role-title">Login Sebagai</div>
+    <div class="role-grid" id="roleGrid">
+      <button type="button" class="role-btn" data-role="director" onclick="pilihRole('director')">🏢 Director</button>
+      <button type="button" class="role-btn" data-role="admin" onclick="pilihRole('admin')">🛠️ Admin</button>
+      <button type="button" class="role-btn active" data-role="kasir" onclick="pilihRole('kasir')">💳 Kasir</button>
+      <button type="button" class="role-btn" data-role="teknisi" onclick="pilihRole('teknisi')">🧼 Teknisi</button>
+    </div>
+    <div class="role-hint" id="roleHint"></div>
+  </div>
+</div>
+
+<!-- ============ MAIN APP ============ -->
+<div id="mainApp" class="container" style="display:none">
+  <header>
+    <div>
+      <h1>👟 ShoeperCling.SC</h1>
+      <div class="user"><span id="userInfo"></span><span class="role-chip" id="roleChip"></span></div>
+    </div>
+    <button onclick="doLogout()">Keluar</button>
+  </header>
+
+  <div class="stats">
+    <div class="stat-card">
+      <div class="label">Treatment Hari Ini</div>
+      <div class="value" id="statHariIni">0</div>
+    </div>
+    <div class="stat-card" style="border-left-color:#10b981">
+      <div class="label">Omzet Hari Ini</div>
+      <div class="value" id="statOmzet">Rp 0</div>
+    </div>
+    <div class="stat-card" style="border-left-color:#f59e0b">
+      <div class="label">Sedang Diproses</div>
+      <div class="value" id="statProses">0</div>
+    </div>
+    <div class="stat-card" style="border-left-color:#8b5cf6">
+      <div class="label">Layanan Tersedia</div>
+      <div class="value" id="statLayanan">0</div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab" id="tabBtn-laporan" onclick="switchTab('laporan', this)">📊 Laporan</button>
+    <button class="tab active" id="tabBtn-kasir" onclick="switchTab('kasir', this)">👟 Kasir</button>
+    <button class="tab" id="tabBtn-layanan" onclick="switchTab('layanan', this)">🧴 Layanan</button>
+    <button class="tab" id="tabBtn-riwayat" onclick="switchTab('riwayat', this)">🧾 Riwayat</button>
+    <button class="tab" id="tabBtn-transaksi" onclick="switchTab('transaksi', this)">💰 Transaksi</button>
+    <button class="tab" id="tabBtn-gaji" onclick="switchTab('gaji', this)">👥 Gaji</button>
+    <button class="tab" id="tabBtn-kategori" onclick="switchTab('kategori', this)">🏷️ Kategori</button>
+    <button class="tab" id="tabBtn-aktivitas" onclick="switchTab('aktivitas', this)">📜 Aktivitas</button>
+    <button class="tab" id="tabBtn-backup" onclick="switchTab('backup', this)">💾 Backup</button>
+    <button class="tab" id="tabBtn-akun" onclick="switchTab('akun', this)">🔐 Akun</button>
+  </div>
+
+  <!-- PERIODE -->
+  <div id="periodBar" class="row" style="margin-bottom:14px">
+    <b style="font-size:13px">Periode:</b>
+    <select id="lapPeriode" onchange="refreshPeriode()"><option value="minggu">Mingguan</option><option value="bulan" selected>Bulanan</option><option value="tahun">Tahunan</option></select>
+    <input type="date" id="lapTgl" onchange="refreshPeriode()">
+    <span id="lapRange" style="font-size:12px;color:#64748b"></span>
+  </div>
+
+  <!-- TAB LAPORAN -->
+  <div id="tab-laporan" class="panel hidden">
+    <h2>Laporan Keuangan</h2>
+    <div class="stats">
+      <div class="stat-card" style="border-left-color:#10b981"><div class="label">Omzet</div><div class="value" id="lOmzet">Rp 0</div></div>
+      <div class="stat-card" style="border-left-color:#ef4444"><div class="label">Uang Keluar</div><div class="value" id="lKeluar">Rp 0</div></div>
+      <div class="stat-card"><div class="label">Laba Bersih</div><div class="value" id="lLaba">Rp 0</div></div>
+      <div class="stat-card" style="border-left-color:#8b5cf6"><div class="label">Margin Laba</div><div class="value" id="lMargin">0%</div></div>
+      <div class="stat-card" style="border-left-color:#f59e0b"><div class="label">Rasio Biaya</div><div class="value" id="lRasio">0%</div></div>
+      <div class="stat-card" style="border-left-color:#0369a1"><div class="label">Jumlah Order</div><div class="value" id="lOrder">0</div></div>
+    </div>
+    <p style="font-size:12px;color:#64748b">Omzet = treatment + pemasukan lain. Uang keluar = pengeluaran + gaji. Margin = laba / omzet. Rasio biaya = uang keluar / omzet.</p>
+  </div>
+
+  <!-- TAB TRANSAKSI -->
+  <div id="tab-transaksi" class="panel hidden">
+    <h2>Input Transaksi</h2>
+    <div id="trxAlert"></div>
+    <div class="form-grid">
+      <div class="form-group"><label>Tanggal</label><input type="date" id="tTgl"></div>
+      <div class="form-group"><label>Jenis</label><select id="tJenis" onchange="isiKategoriSelect()"><option value="keluar">Pengeluaran</option><option value="masuk">Pemasukan</option></select></div>
+      <div class="form-group"><label>Kategori</label><select id="tKategori"></select></div>
+      <div class="form-group"><label>Nominal (Rp)</label><input type="number" id="tNominal" min="0"></div>
+      <div class="form-group"><label>Keterangan</label><input type="text" id="tKet" placeholder="Contoh: beli sabun"></div>
+    </div>
+    <button class="btn btn-primary" onclick="simpanKas()">💾 Simpan Transaksi</button>
+    <h2 style="margin-top:28px">Riwayat Pemasukan &amp; Pengeluaran</h2>
+    <div class="row">
+      <button class="btn btn-green btn-sm" onclick="exportExcel()">⬇️ Excel</button>
+      <button class="btn btn-red btn-sm" onclick="exportPDF()">⬇️ PDF</button>
+      <span style="font-size:12px;color:#64748b">Sesuai periode di atas (mingguan / bulanan / tahunan)</span>
+    </div>
+    <div class="tbl-wrap"><table><thead><tr><th>Tanggal</th><th>Jenis</th><th>Kategori</th><th>Keterangan</th><th>Nominal</th></tr></thead><tbody id="tblKas"></tbody></table></div>
+  </div>
+
+  <!-- TAB GAJI -->
+  <div id="tab-gaji" class="panel hidden">
+    <h2>Input Gaji Karyawan</h2>
+    <div id="gajiAlert"></div>
+    <div class="form-grid">
+      <div class="form-group"><label>Nama Karyawan</label><input type="text" id="gNama"></div>
+      <div class="form-group"><label>Periode (bulan)</label><input type="month" id="gPeriode"></div>
+      <div class="form-group"><label>Tanggal Bayar</label><input type="date" id="gTgl"></div>
+      <div class="form-group"><label>Gaji Pokok</label><input type="number" id="gPokok" value="0" oninput="hitungGaji()"></div>
+      <div class="form-group"><label>Jumlah Sepatu Dicuci</label><input type="number" id="gJml" value="0" oninput="hitungGaji()"></div>
+      <div class="form-group"><label>Fee per Sepatu</label><input type="number" id="gFee" value="0" oninput="hitungGaji()"></div>
+      <div class="form-group"><label>Bonus</label><input type="number" id="gBonus" value="0" oninput="hitungGaji()"></div>
+      <div class="form-group"><label>Potongan</label><input type="number" id="gPotong" value="0" oninput="hitungGaji()"></div>
+    </div>
+    <div class="total-box"><div class="label">Total Gaji Diterima</div><div class="value" id="gTotal">Rp 0</div></div>
+    <button class="btn btn-primary" onclick="simpanGaji()">💾 Simpan Gaji</button>
+    <div class="tbl-wrap" style="margin-top:20px"><table><thead><tr><th>Nama</th><th>Periode</th><th>Total</th><th>Aksi</th></tr></thead><tbody id="tblGaji"></tbody></table></div>
+  </div>
+
+  <!-- TAB KATEGORI -->
+  <div id="tab-kategori" class="panel hidden">
+    <h2>Kategori Transaksi</h2>
+    <div class="row">
+      <input type="text" id="kNama" placeholder="Nama kategori">
+      <select id="kJenis"><option value="keluar">Pengeluaran</option><option value="masuk">Pemasukan</option></select>
+      <button class="btn btn-primary btn-sm" onclick="simpanKategori()">➕ Tambah</button>
+    </div>
+    <div class="tbl-wrap"><table><thead><tr><th>Kategori</th><th>Jenis</th><th>Aksi</th></tr></thead><tbody id="tblKategori"></tbody></table></div>
+  </div>
+
+  <!-- TAB AKTIVITAS -->
+  <div id="tab-aktivitas" class="panel hidden">
+    <h2>Log Aktivitas</h2>
+    <div class="tbl-wrap"><table><thead><tr><th>Waktu</th><th>User</th><th>Aktivitas</th></tr></thead><tbody id="tblAktivitas"></tbody></table></div>
+  </div>
+
+  <!-- TAB BACKUP -->
+  <div id="tab-backup" class="panel hidden">
+    <h2>Backup &amp; Restore</h2>
+    <p style="font-size:13px;color:#64748b;margin-bottom:14px">Backup mengunduh semua data (JSON). Restore memasukkan kembali data dari file backup (data dengan id sama akan ditimpa).</p>
+    <div class="row">
+      <button class="btn btn-primary" onclick="backupData()">⬇️ Backup Data</button>
+      <input type="file" id="fileRestore" accept=".json" onchange="restoreData(this)">
+    </div>
+  </div>
+
+  <!-- TAB AKUN -->
+  <div id="tab-akun" class="panel hidden">
+    <h2>Akun &amp; Hak Akses</h2>
+    <p style="font-size:13px;color:#64748b;margin-bottom:14px">Buat akun (email + password) di Supabase → Authentication, lalu tentukan rolenya di sini berdasarkan email.</p>
+    <div class="row">
+      <input type="email" id="aEmail" placeholder="Email akun">
+      <input type="text" id="aNama" placeholder="Nama">
+      <select id="aRole"><option value="director">Director</option><option value="admin">Admin</option><option value="kasir" selected>Kasir</option><option value="teknisi">Teknisi</option></select>
+      <button class="btn btn-primary btn-sm" onclick="simpanAkun()">➕ Simpan</button>
+    </div>
+    <div class="tbl-wrap"><table><thead><tr><th>Email</th><th>Nama</th><th>Role</th><th>Aksi</th></tr></thead><tbody id="tblAkun"></tbody></table></div>
+  </div>
+
+  <!-- TAB KASIR -->
+  <div id="tab-kasir" class="panel">
+    <h2>Treatment Baru</h2>
+    <div id="kasirAlert"></div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Nama Customer</label>
+        <input type="text" id="inCustomer" placeholder="Nama pelanggan">
+      </div>
+      <div class="form-group">
+        <label>Layanan</label>
+        <select id="inLayanan" onchange="hitungTotal()"></select>
+      </div>
+      <div class="form-group">
+        <label>Jumlah</label>
+        <input type="number" id="inJumlah" value="1" min="1" onchange="hitungTotal()">
+      </div>
+      <div class="form-group">
+        <label>Diskon (Rp)</label>
+        <input type="number" id="inDiskon" value="0" min="0" onchange="hitungTotal()">
+      </div>
+      <div class="form-group">
+        <label>Tanggal Masuk</label>
+        <input type="date" id="inMasuk">
+      </div>
+      <div class="form-group">
+        <label>Tanggal Keluar (estimasi)</label>
+        <input type="date" id="inKeluar">
+      </div>
+    </div>
+    <div class="total-box">
+      <div class="label">Total Bayar</div>
+      <div class="value" id="totalBayar">Rp 0</div>
+    </div>
+    <button class="btn btn-primary" id="btnSimpan" onclick="simpanTreatment()">💾 Simpan Treatment</button>
+  </div>
+
+  <!-- TAB LAYANAN -->
+  <div id="tab-layanan" class="panel hidden">
+    <h2>Daftar Layanan</h2>
+    <div id="layananAlert"></div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Nama Layanan</label>
+        <input type="text" id="inNamaLayanan" placeholder="Contoh: Deep Clean Hard">
+      </div>
+      <div class="form-group">
+        <label>Harga (Rp)</label>
+        <input type="number" id="inHargaLayanan" placeholder="35000">
+      </div>
+    </div>
+    <button class="btn btn-primary" onclick="simpanLayanan()">➕ Tambah Layanan</button>
+    <div style="margin-top:20px">
+      <table>
+        <thead>
+          <tr><th>Nama Layanan</th><th>Harga</th><th>Aksi</th></tr>
+        </thead>
+        <tbody id="tblLayanan"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- TAB RIWAYAT -->
+  <div id="tab-riwayat" class="panel hidden">
+    <h2>Riwayat Transaksi</h2>
+    <div id="riwayatAlert"></div>
+    <table>
+      <thead>
+        <tr>
+          <th>Customer</th>
+          <th>Layanan</th>
+          <th>Qty</th>
+          <th>Diskon</th>
+          <th>Total</th>
+          <th>Masuk</th>
+          <th>Keluar</th>
+          <th>Status</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="tblRiwayat"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+// ============ KONFIGURASI SUPABASE ============
+// GANTI DUA BARIS DI BAWAH INI dengan milikmu dari Supabase → Settings → API
+const SUPABASE_URL = 'https://vaevhabasokguwwmmusk.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_3ZQTw6v2H4ebnkNPvGH3Fg_FQWh3HzG';
+
+// ============ INIT ============
+const { createClient } = supabase;
+const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let currentUser = null;
+let layananList = [];
+
+// ============ ROLE ============
+const ROLES = {
+  director: { label: 'Director', tabs: ['laporan', 'kasir', 'layanan', 'riwayat', 'transaksi', 'gaji', 'kategori', 'aktivitas', 'backup', 'akun'], canFinish: true,  hint: 'Akses penuh: laporan, transaksi, gaji, backup, akun.' },
+  admin:    { label: 'Admin',    tabs: ['kasir', 'layanan', 'riwayat'], canFinish: true,  hint: 'Kelola layanan, transaksi, dan status.' },
+  kasir:    { label: 'Kasir',    tabs: ['kasir', 'riwayat'],            canFinish: false, hint: 'Input treatment baru dan lihat riwayat.' },
+  teknisi:  { label: 'Teknisi',  tabs: ['riwayat'],                     canFinish: true,  hint: 'Lihat antrian cucian dan tandai selesai.' }
+};
+const ALL_TABS = ['laporan','kasir','layanan','riwayat','transaksi','gaji','kategori','aktivitas','backup','akun'];
+let selectedRole = 'kasir';
+let currentRole = null;
+
+function pilihRole(role) {
+  selectedRole = role;
+  document.querySelectorAll('.role-btn').forEach(b => b.classList.toggle('active', b.dataset.role === role));
+  document.getElementById('roleHint').textContent = ROLES[role].hint;
+}
+
+// ============ AUTH ============
+async function doLogin() {
+  const email = document.getElementById('loginEmail').value.trim();
+  const password = document.getElementById('loginPassword').value;
+  const btn = document.getElementById('btnLogin');
+  const alertBox = document.getElementById('loginAlert');
+
+  if (!email || !password) {
+    alertBox.innerHTML = '<div class="alert alert-error">Email dan password wajib diisi</div>';
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Memproses...';
+  alertBox.innerHTML = '';
+
+  const { data, error } = await db.auth.signInWithPassword({ email, password });
+
+  btn.disabled = false;
+  btn.textContent = 'Masuk';
+
+  if (error) {
+    alertBox.innerHTML = '<div class="alert alert-error">Login gagal: ' + error.message + '</div>';
+    return;
+  }
+
+  // Cek role akun (diset di Supabase → Authentication → user metadata: {"role":"kasir"})
+  const { data: ak } = await db.from('akun').select('role').eq('email', email).maybeSingle();
+  const akunRole = (ak && ak.role) || (data.user.user_metadata && data.user.user_metadata.role) ||
+                   (data.user.app_metadata && data.user.app_metadata.role) || null;
+
+  if (akunRole && akunRole !== selectedRole) {
+    await db.auth.signOut();
+    alertBox.innerHTML = '<div class="alert alert-error">Akun ini terdaftar sebagai <b>' +
+      (ROLES[akunRole] ? ROLES[akunRole].label : akunRole) + '</b>, bukan ' + ROLES[selectedRole].label + '.</div>';
+    return;
+  }
+
+  currentUser = data.user;
+  currentRole = akunRole || selectedRole;
+  showApp();
+}
+
+async function doLogout() {
+  await db.auth.signOut();
+  currentUser = null;
+  currentRole = null;
+  document.getElementById('mainApp').style.display = 'none';
+  document.getElementById('loginScreen').style.display = 'block';
+  document.body.classList.add('login-mode');
+  document.getElementById('loginEmail').value = '';
+  document.getElementById('loginPassword').value = '';
+}
+
+async function checkSession() {
+  const { data } = await db.auth.getSession();
+  if (data.session) {
+    currentUser = data.session.user;
+    const m = currentUser.user_metadata || {};
+    const a = currentUser.app_metadata || {};
+    const { data: ak } = await db.from('akun').select('role').eq('email', currentUser.email).maybeSingle();
+    currentRole = (ak && ak.role) || m.role || a.role || 'kasir';
+    showApp();
+  }
+}
+
+function showApp() {
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('mainApp').style.display = 'block';
+  document.body.classList.remove('login-mode');
+  document.getElementById('userInfo').textContent = currentUser.email;
+
+  const cfg = ROLES[currentRole] || ROLES.kasir;
+  document.getElementById('roleChip').textContent = cfg.label;
+
+  // Tampilkan tab sesuai role
+  ALL_TABS.forEach(t => {
+    document.getElementById('tabBtn-' + t).style.display = cfg.tabs.includes(t) ? '' : 'none';
+  });
+  switchTab(cfg.tabs[0], document.getElementById('tabBtn-' + cfg.tabs[0]));
+
+  // Set tanggal default
+  const today = new Date().toISOString().split('T')[0];
+  const besok = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+  document.getElementById('inMasuk').value = today;
+  document.getElementById('inKeluar').value = besok;
+
+  document.getElementById('lapTgl').value = today;
+  document.getElementById('tTgl').value = today;
+  document.getElementById('gTgl').value = today;
+  document.getElementById('gPeriode').value = today.slice(0, 7);
+  loadLayanan();
+  loadStats();
+  loadRiwayat();
+}
+
+// ============ TAB ============
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.add('hidden'));
+  btn.classList.add('active');
+  document.getElementById('tab-' + name).classList.remove('hidden');
+
+  if (name === 'riwayat') loadRiwayat();
+  if (name === 'layanan') loadLayanan();
+  document.getElementById('periodBar').style.display = (name === 'laporan' || name === 'transaksi') ? 'flex' : 'none';
+  if (name === 'laporan') loadLaporan();
+  if (name === 'transaksi') { loadKategori().then(isiKategoriSelect); loadKas(); }
+  if (name === 'gaji') loadGaji();
+  if (name === 'kategori') loadKategori();
+  if (name === 'aktivitas') loadAktivitas();
+  if (name === 'akun') loadAkun();
+}
+
+// ============ LAYANAN ============
+async function loadLayanan() {
+  const { data, error } = await db.from('produk').select('*').order('id');
+  if (error) { console.error(error); return; }
+  layananList = data || [];
+
+  // Isi dropdown
+  const sel = document.getElementById('inLayanan');
+  sel.innerHTML = '<option value="">-- Pilih Layanan --</option>';
+  layananList.forEach(l => {
+    sel.innerHTML += `<option value="${l.id}" data-harga="${l.harga}" data-nama="${l.nama}">${l.nama} — Rp ${formatRp(l.harga)}</option>`;
+  });
+
+  // Isi tabel layanan
+  const tbl = document.getElementById('tblLayanan');
+  if (layananList.length === 0) {
+    tbl.innerHTML = '<tr><td colspan="3" class="empty">Belum ada layanan</td></tr>';
+  } else {
+    tbl.innerHTML = layananList.map(l => `
+      <tr>
+        <td>${l.nama}</td>
+        <td>Rp ${formatRp(l.harga)}</td>
+        <td><button class="btn btn-danger" onclick="hapusLayanan(${l.id})">Hapus</button></td>
+      </tr>
+    `).join('');
+  }
+
+  document.getElementById('statLayanan').textContent = layananList.length;
+  hitungTotal();
+}
+
+async function simpanLayanan() {
+  const nama = document.getElementById('inNamaLayanan').value.trim();
+  const harga = parseInt(document.getElementById('inHargaLayanan').value) || 0;
+  const alertBox = document.getElementById('layananAlert');
+
+  if (!nama || harga <= 0) {
+    alertBox.innerHTML = '<div class="alert alert-error">Nama dan harga wajib diisi</div>';
+    return;
+  }
+
+  const { error } = await db.from('produk').insert({ nama, harga });
+  if (error) {
+    alertBox.innerHTML = '<div class="alert alert-error">Gagal: ' + error.message + '</div>';
+    return;
+  }
+
+  alertBox.innerHTML = '<div class="alert alert-success">Layanan berhasil ditambahkan</div>';
+  document.getElementById('inNamaLayanan').value = '';
+  document.getElementById('inHargaLayanan').value = '';
+  loadLayanan();
+  setTimeout(() => alertBox.innerHTML = '', 3000);
+}
+
+async function hapusLayanan(id) {
+  if (!confirm('Hapus layanan ini?')) return;
+  await db.from('produk').delete().eq('id', id);
+  logAct('Hapus layanan #' + id);
+  loadLayanan();
+}
+
+// ============ HITUNG TOTAL ============
+function hitungTotal() {
+  const sel = document.getElementById('inLayanan');
+  const opt = sel.options[sel.selectedIndex];
+  const harga = opt ? parseInt(opt.dataset.harga) || 0 : 0;
+  const jumlah = parseInt(document.getElementById('inJumlah').value) || 1;
+  const diskon = parseInt(document.getElementById('inDiskon').value) || 0;
+  const total = Math.max(0, harga * jumlah - diskon);
+  document.getElementById('totalBayar').textContent = 'Rp ' + formatRp(total);
+  return total;
+}
+
+// ============ SIMPAN TREATMENT ============
+async function simpanTreatment() {
+  const btn = document.getElementById('btnSimpan');
+  const alertBox = document.getElementById('kasirAlert');
+
+  const customer = document.getElementById('inCustomer').value.trim();
+  const sel = document.getElementById('inLayanan');
+  const opt = sel.options[sel.selectedIndex];
+
+  if (!customer) {
+    alertBox.innerHTML = '<div class="alert alert-error">Nama customer wajib diisi</div>';
+    return;
+  }
+  if (!sel.value) {
+    alertBox.innerHTML = '<div class="alert alert-error">Pilih layanan dulu</div>';
+    return;
+  }
+
+  const produkId = parseInt(sel.value);
+  const namaLayanan = opt.dataset.nama;
+  const harga = parseInt(opt.dataset.harga);
+  const jumlah = parseInt(document.getElementById('inJumlah').value) || 1;
+  const diskon = parseInt(document.getElementById('inDiskon').value) || 0;
+  const total = Math.max(0, harga * jumlah - diskon);
+  const tglMasuk = document.getElementById('inMasuk').value;
+  const tglKeluar = document.getElementById('inKeluar').value;
+
+  btn.disabled = true;
+  btn.textContent = 'Menyimpan...';
+  alertBox.innerHTML = '';
+
+  const { error } = await db.from('transaksi').insert({
+    customer,
+    nama_produk: namaLayanan,
+    produk_id: produkId,
+    jumlah,
+    diskon,
+    total,
+    tgl_masuk: tglMasuk,
+    tgl_keluar: tglKeluar,
+    status: 'proses'
+  });
+
+  btn.disabled = false;
+  btn.textContent = '💾 Simpan Treatment';
+
+  if (error) {
+    alertBox.innerHTML = '<div class="alert alert-error">Gagal simpan: ' + error.message + '</div>';
+    return;
+  }
+
+  alertBox.innerHTML = '<div class="alert alert-success">✅ Treatment berhasil disimpan!</div>';
+  logAct('Input treatment: ' + customer);
+  document.getElementById('inCustomer').value = '';
+  document.getElementById('inJumlah').value = '1';
+  document.getElementById('inDiskon').value = '0';
+  sel.value = '';
+  hitungTotal();
+
+  loadStats();
+  loadRiwayat();
+  setTimeout(() => alertBox.innerHTML = '', 3000);
+}
+
+// ============ STATISTIK ============
+async function loadStats() {
+  const today = new Date().toISOString().split('T')[0];
+
+  const { data: hariIni } = await db.from('transaksi').select('total').eq('tgl_masuk', today);
+  const { data: proses } = await db.from('transaksi').select('id').eq('status', 'proses');
+
+  const omzet = (hariIni || []).reduce((s, t) => s + (t.total || 0), 0);
+  document.getElementById('statHariIni').textContent = (hariIni || []).length;
+  document.getElementById('statOmzet').textContent = 'Rp ' + formatRp(omzet);
+  document.getElementById('statProses').textContent = (proses || []).length;
+}
+
+// ============ RIWAYAT ============
+async function loadRiwayat() {
+  const { data, error } = await db.from('transaksi').select('*').order('id', { ascending: false }).limit(50);
+  const tbl = document.getElementById('tblRiwayat');
+
+  if (error) {
+    tbl.innerHTML = '<tr><td colspan="9" class="empty">Error: ' + error.message + '</td></tr>';
+    return;
+  }
+  if (!data || data.length === 0) {
+    tbl.innerHTML = '<tr><td colspan="9" class="empty">Belum ada transaksi</td></tr>';
+    return;
+  }
+
+  tbl.innerHTML = data.map(t => `
+    <tr>
+      <td><strong>${t.customer || '-'}</strong></td>
+      <td>${t.nama_produk || '-'}</td>
+      <td>${t.jumlah || 1}</td>
+      <td>Rp ${formatRp(t.diskon || 0)}</td>
+      <td><strong>Rp ${formatRp(t.total || 0)}</strong></td>
+      <td>${t.tgl_masuk || '-'}</td>
+      <td>${t.tgl_keluar || '-'}</td>
+      <td><span class="badge ${t.status === 'selesai' ? 'badge-selesai' : 'badge-proses'}">${t.status || 'proses'}</span></td>
+      <td>${(ROLES[currentRole] || ROLES.kasir).canFinish && t.status !== 'selesai'
+        ? `<button class="btn btn-success" onclick="tandaiSelesai(${t.id})">Selesai</button>` : '-'}</td>
+    </tr>
+  `).join('');
+}
+
+async function tandaiSelesai(id) {
+  const { error } = await db.from('transaksi').update({ status: 'selesai' }).eq('id', id);
+  if (error) { alert('Gagal update: ' + error.message); return; }
+  loadStats();
+  loadRiwayat();
+}
+
+// ============ DIRECTOR ============
+const fd = d => { const z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); };
+const rp = n => 'Rp ' + formatRp(n);
+const $ = id => document.getElementById(id);
+const NAMA_PERIODE = { minggu: 'Mingguan', bulan: 'Bulanan', tahun: 'Tahunan' };
+let kategoriList = [], gajiList = [];
+
+async function logAct(aksi) {
+  if (!currentUser) return;
+  await db.from('aktivitas').insert({ user_email: currentUser.email, aksi });
+}
+function note(id, msg, ok) {
+  $(id).innerHTML = '<div class="alert ' + (ok ? 'alert-success' : 'alert-error') + '">' + msg + '</div>';
+  setTimeout(() => $(id).innerHTML = '', 3000);
+}
+function rentang() {
+  const t = new Date(($('lapTgl').value || fd(new Date())) + 'T00:00:00');
+  const p = $('lapPeriode').value; let a, b;
+  if (p === 'minggu') { a = new Date(t); a.setDate(t.getDate() - (t.getDay() + 6) % 7); b = new Date(a); b.setDate(a.getDate() + 6); }
+  else if (p === 'bulan') { a = new Date(t.getFullYear(), t.getMonth(), 1); b = new Date(t.getFullYear(), t.getMonth() + 1, 0); }
+  else { a = new Date(t.getFullYear(), 0, 1); b = new Date(t.getFullYear(), 11, 31); }
+  return [fd(a), fd(b), p];
+}
+function refreshPeriode() {
+  const [a, b] = rentang(); $('lapRange').textContent = a + ' s/d ' + b;
+  if (!$('tab-laporan').classList.contains('hidden')) loadLaporan();
+  if (!$('tab-transaksi').classList.contains('hidden')) loadKas();
+}
+async function ambilRiwayat() {
+  const [a, b] = rentang();
+  const [t, k, g] = await Promise.all([
+    db.from('transaksi').select('*').gte('tgl_masuk', a).lte('tgl_masuk', b),
+    db.from('kas').select('*').gte('tanggal', a).lte('tanggal', b),
+    db.from('gaji').select('*').gte('tgl_bayar', a).lte('tgl_bayar', b)]);
+  const r = [];
+  (t.data || []).forEach(x => r.push({ tgl: x.tgl_masuk, jenis: 'Masuk', kategori: 'Treatment', ket: (x.customer || '') + ' - ' + (x.nama_produk || ''), nominal: x.total || 0, order: 1 }));
+  (k.data || []).forEach(x => r.push({ tgl: x.tanggal, jenis: x.jenis === 'masuk' ? 'Masuk' : 'Keluar', kategori: x.kategori || '-', ket: x.keterangan || '', nominal: x.nominal || 0 }));
+  (g.data || []).forEach(x => r.push({ tgl: x.tgl_bayar, jenis: 'Keluar', kategori: 'Gaji', ket: 'Gaji ' + x.nama + ' (' + x.periode + ')', nominal: x.total || 0 }));
+  return r.sort((p, q) => p.tgl < q.tgl ? 1 : -1);
+}
+const jml = (r, j) => r.filter(x => x.jenis === j).reduce((s, x) => s + x.nominal, 0);
+
+// ---- Laporan ----
+async function loadLaporan() {
+  refreshRangeText();
+  const r = await ambilRiwayat(), m = jml(r, 'Masuk'), k = jml(r, 'Keluar'), l = m - k;
+  const pct = v => m ? (v / m * 100).toFixed(1) + '%' : '0%';
+  $('lOmzet').textContent = rp(m); $('lKeluar').textContent = rp(k); $('lLaba').textContent = rp(l);
+  $('lLaba').style.color = l < 0 ? '#dc2626' : '#0f172a';
+  $('lMargin').textContent = pct(l); $('lRasio').textContent = pct(k);
+  $('lOrder').textContent = r.filter(x => x.order).length;
+}
+function refreshRangeText() { const [a, b] = rentang(); $('lapRange').textContent = a + ' s/d ' + b; }
+
+// ---- Transaksi kas ----
+async function loadKategori() {
+  const { data } = await db.from('kategori').select('*').order('nama');
+  kategoriList = data || [];
+  $('tblKategori').innerHTML = kategoriList.length ? kategoriList.map(k =>
+    `<tr><td>${k.nama}</td><td>${k.jenis === 'masuk' ? 'Pemasukan' : 'Pengeluaran'}</td><td><button class="btn btn-danger" onclick="hapusKategori(${k.id})">Hapus</button></td></tr>`).join('')
+    : '<tr><td colspan="3" class="empty">Belum ada kategori</td></tr>';
+}
+function isiKategoriSelect() {
+  const j = $('tJenis').value;
+  $('tKategori').innerHTML = kategoriList.filter(k => k.jenis === j).map(k => `<option>${k.nama}</option>`).join('') || '<option>Lainnya</option>';
+}
+async function simpanKategori() {
+  const nama = $('kNama').value.trim(); if (!nama) return;
+  const { error } = await db.from('kategori').insert({ nama, jenis: $('kJenis').value });
+  if (error) { alert(error.message); return; }
+  logAct('Tambah kategori: ' + nama); $('kNama').value = ''; loadKategori();
+}
+async function hapusKategori(id) {
+  if (!confirm('Hapus kategori ini?')) return;
+  await db.from('kategori').delete().eq('id', id); logAct('Hapus kategori #' + id); loadKategori();
+}
+async function simpanKas() {
+  const nominal = parseInt($('tNominal').value) || 0;
+  if (nominal <= 0) { note('trxAlert', 'Nominal wajib diisi', false); return; }
+  const row = { tanggal: $('tTgl').value, jenis: $('tJenis').value, kategori: $('tKategori').value, keterangan: $('tKet').value.trim(), nominal, created_by: currentUser.email };
+  const { error } = await db.from('kas').insert(row);
+  if (error) { note('trxAlert', 'Gagal: ' + error.message, false); return; }
+  logAct('Input ' + (row.jenis === 'masuk' ? 'pemasukan ' : 'pengeluaran ') + rp(nominal) + ' (' + row.kategori + ')');
+  $('tNominal').value = ''; $('tKet').value = ''; note('trxAlert', '✅ Transaksi tersimpan', true); loadKas();
+}
+async function loadKas() {
+  refreshRangeText();
+  const r = await ambilRiwayat();
+  $('tblKas').innerHTML = r.length ? r.map(x => `<tr><td>${x.tgl}</td><td><span class="badge ${x.jenis === 'Masuk' ? 'badge-selesai' : 'badge-proses'}">${x.jenis}</span></td><td>${x.kategori}</td><td>${x.ket}</td><td>${rp(x.nominal)}</td></tr>`).join('')
+    : '<tr><td colspan="5" class="empty">Tidak ada transaksi pada periode ini</td></tr>';
+}
+
+// ---- Export ----
+async function exportExcel() {
+  const r = await ambilRiwayat(), [a, b, p] = rentang();
+  const rows = r.map(x => ({ Tanggal: x.tgl, Jenis: x.jenis, Kategori: x.kategori, Keterangan: x.ket, Nominal: x.nominal }));
+  rows.push({}, { Keterangan: 'Total Masuk', Nominal: jml(r, 'Masuk') }, { Keterangan: 'Total Keluar', Nominal: jml(r, 'Keluar') }, { Keterangan: 'Laba Bersih', Nominal: jml(r, 'Masuk') - jml(r, 'Keluar') });
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Riwayat');
+  XLSX.writeFile(wb, `Riwayat_${NAMA_PERIODE[p]}_${a}_${b}.xlsx`); logAct('Export Excel ' + NAMA_PERIODE[p]);
+}
+async function exportPDF() {
+  const r = await ambilRiwayat(), [a, b, p] = rentang(), { jsPDF } = window.jspdf, d = new jsPDF();
+  d.setFontSize(14); d.text('ShoeperCling.SC - Riwayat Pemasukan & Pengeluaran', 14, 16);
+  d.setFontSize(10); d.text('Laporan ' + NAMA_PERIODE[p] + ': ' + a + ' s/d ' + b, 14, 23);
+  const m = jml(r, 'Masuk'), k = jml(r, 'Keluar');
+  d.autoTable({ startY: 28, head: [['Tanggal', 'Jenis', 'Kategori', 'Keterangan', 'Nominal']], body: r.map(x => [x.tgl, x.jenis, x.kategori, x.ket, rp(x.nominal)]),
+    foot: [['', '', '', 'Total Masuk', rp(m)], ['', '', '', 'Total Keluar', rp(k)], ['', '', '', 'Laba Bersih', rp(m - k)]],
+    headStyles: { fillColor: [14, 165, 233] }, footStyles: { fillColor: [224, 242, 254], textColor: 20 }, styles: { fontSize: 9 } });
+  d.save(`Riwayat_${NAMA_PERIODE[p]}_${a}_${b}.pdf`); logAct('Export PDF ' + NAMA_PERIODE[p]);
+}
+
+// ---- Gaji & slip ----
+function hitungGaji() {
+  const v = id => parseInt($(id).value) || 0;
+  const t = v('gPokok') + v('gJml') * v('gFee') + v('gBonus') - v('gPotong');
+  $('gTotal').textContent = rp(t); return t;
+}
+async function simpanGaji() {
+  const v = id => parseInt($(id).value) || 0, nama = $('gNama').value.trim();
+  if (!nama) { note('gajiAlert', 'Nama karyawan wajib diisi', false); return; }
+  const row = { nama, periode: $('gPeriode').value, tgl_bayar: $('gTgl').value, pokok: v('gPokok'), jml_sepatu: v('gJml'), fee_sepatu: v('gFee'), bonus: v('gBonus'), potongan: v('gPotong'), total: hitungGaji() };
+  const { error } = await db.from('gaji').insert(row);
+  if (error) { note('gajiAlert', 'Gagal: ' + error.message, false); return; }
+  logAct('Input gaji ' + nama + ' ' + rp(row.total)); note('gajiAlert', '✅ Gaji tersimpan. Klik "Slip PDF" di tabel.', true);
+  ['gNama'].forEach(i => $(i).value = ''); ['gPokok', 'gJml', 'gFee', 'gBonus', 'gPotong'].forEach(i => $(i).value = 0); hitungGaji(); loadGaji();
+}
+async function loadGaji() {
+  const { data } = await db.from('gaji').select('*').order('id', { ascending: false }).limit(50);
+  gajiList = data || [];
+  $('tblGaji').innerHTML = gajiList.length ? gajiList.map(g => `<tr><td>${g.nama}</td><td>${g.periode}</td><td>${rp(g.total)}</td><td><button class="btn btn-red btn-sm" onclick="slipPdf(${g.id})">Slip PDF</button> <button class="btn btn-danger" onclick="hapusGaji(${g.id})">Hapus</button></td></tr>`).join('')
+    : '<tr><td colspan="4" class="empty">Belum ada data gaji</td></tr>';
+}
+async function hapusGaji(id) {
+  if (!confirm('Hapus data gaji ini?')) return;
+  await db.from('gaji').delete().eq('id', id); logAct('Hapus gaji #' + id); loadGaji();
+}
+function slipPdf(id) {
+  const g = gajiList.find(x => x.id === id); if (!g) return;
+  const { jsPDF } = window.jspdf, d = new jsPDF();
+  d.setFontSize(16); d.text('ShoeperCling.SC', 105, 18, { align: 'center' });
+  d.setFontSize(12); d.text('SLIP GAJI KARYAWAN', 105, 26, { align: 'center' }); d.line(14, 30, 196, 30);
+  d.setFontSize(10);
+  d.text('Nama', 14, 38); d.text(': ' + g.nama, 50, 38);
+  d.text('Periode', 14, 44); d.text(': ' + g.periode, 50, 44);
+  d.text('Tanggal Bayar', 14, 50); d.text(': ' + g.tgl_bayar, 50, 50);
+  d.autoTable({ startY: 58, head: [['Komponen', 'Rincian', 'Jumlah']],
+    body: [['Gaji Pokok', '', rp(g.pokok)], ['Fee Cuci Sepatu', g.jml_sepatu + ' x ' + rp(g.fee_sepatu), rp(g.jml_sepatu * g.fee_sepatu)], ['Bonus', '', rp(g.bonus)], ['Potongan', '', '-' + rp(g.potongan)]],
+    foot: [['TOTAL DITERIMA', '', rp(g.total)]], headStyles: { fillColor: [14, 165, 233] }, footStyles: { fillColor: [224, 242, 254], textColor: 20 } });
+  const y = d.lastAutoTable.finalY + 20;
+  d.text('Penerima', 40, y, { align: 'center' }); d.text('( ........................ )', 40, y + 25, { align: 'center' });
+  d.text('Director', 160, y, { align: 'center' }); d.text('( ........................ )', 160, y + 25, { align: 'center' });
+  d.save('Slip_Gaji_' + g.nama + '_' + g.periode + '.pdf'); logAct('Cetak slip gaji ' + g.nama);
+}
+
+// ---- Aktivitas ----
+async function loadAktivitas() {
+  const { data } = await db.from('aktivitas').select('*').order('id', { ascending: false }).limit(100);
+  $('tblAktivitas').innerHTML = (data || []).length ? data.map(a => `<tr><td>${new Date(a.created_at).toLocaleString('id-ID')}</td><td>${a.user_email}</td><td>${a.aksi}</td></tr>`).join('')
+    : '<tr><td colspan="3" class="empty">Belum ada aktivitas</td></tr>';
+}
+
+// ---- Backup & Restore ----
+const TABEL = ['produk', 'transaksi', 'kas', 'kategori', 'gaji', 'akun', 'aktivitas'];
+async function backupData() {
+  const out = {};
+  for (const t of TABEL) { const { data } = await db.from(t).select('*'); out[t] = data || []; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
+  a.download = 'backup_shoepercling_' + fd(new Date()) + '.json'; a.click(); logAct('Backup data');
+}
+async function restoreData(inp) {
+  const f = inp.files[0];
+  if (!f || !confirm('Restore akan menimpa data dengan id yang sama. Lanjut?')) { inp.value = ''; return; }
+  try {
+    const d = JSON.parse(await f.text());
+    for (const t of TABEL) if (d[t] && d[t].length) { const { error } = await db.from(t).upsert(d[t]); if (error) throw new Error(t + ': ' + error.message); }
+    alert('Restore selesai'); logAct('Restore data'); loadLayanan(); loadRiwayat();
+  } catch (e) { alert('Gagal restore: ' + e.message); }
+  inp.value = '';
+}
+
+// ---- Akun & hak akses ----
+async function loadAkun() {
+  const { data } = await db.from('akun').select('*').order('id');
+  $('tblAkun').innerHTML = (data || []).length ? data.map(a => `<tr><td>${a.email}</td><td>${a.nama || '-'}</td><td>${(ROLES[a.role] || {}).label || a.role}</td><td><button class="btn btn-danger" onclick="hapusAkun(${a.id})">Hapus</button></td></tr>`).join('')
+    : '<tr><td colspan="4" class="empty">Belum ada akun</td></tr>';
+}
+async function simpanAkun() {
+  const email = $('aEmail').value.trim().toLowerCase(); if (!email) return;
+  const { error } = await db.from('akun').upsert({ email, nama: $('aNama').value.trim(), role: $('aRole').value }, { onConflict: 'email' });
+  if (error) { alert(error.message); return; }
+  logAct('Atur akses ' + email + ' → ' + $('aRole').value); $('aEmail').value = ''; $('aNama').value = ''; loadAkun();
+}
+async function hapusAkun(id) {
+  if (!confirm('Hapus hak akses akun ini?')) return;
+  await db.from('akun').delete().eq('id', id); logAct('Hapus akses akun #' + id); loadAkun();
+}
+
+// ============ UTIL ============
+function formatRp(n) {
+  return (n || 0).toLocaleString('id-ID');
+}
+
+// Enter untuk login
+document.getElementById('loginPassword').addEventListener('keypress', e => {
+  if (e.key === 'Enter') doLogin();
+});
+
+// Cek sesi saat halaman dibuka
+document.body.classList.add('login-mode');
+pilihRole('kasir');
+checkSession();
+</script>
+</body>
+</html>
