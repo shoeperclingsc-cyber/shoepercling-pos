@@ -292,6 +292,30 @@
     .scrim { display: none; position: fixed; inset: 0; background: rgba(15,23,42,.45); z-index: 15; } .scrim.open { display: block; }
     .stats4 { grid-template-columns: 1fr 1fr; } .stats2 { grid-template-columns: 1fr; }
   }
+  /* ===== ANTRIAN CUCIAN (Teknisi) ===== */
+  .fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .fc { background: #fafbfd; border: 1px solid #e2e8f0; border-radius: 16px; padding: 14px; cursor: pointer; }
+  .fc.on { background: #e0f2fe; border-color: #0ea5e9; }
+  .fc .fic { font-size: 22px; min-height: 28px; } .fc .fl { font-size: 13px; color: #475569; margin-top: 4px; } .fc .fn { font-size: 28px; font-weight: 700; margin-top: 4px; }
+  .oc { background: #fff; border: 1px solid #bae6fd; border-radius: 18px; padding: 16px 18px; margin-bottom: 12px; }
+  .oh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .oh b { font-size: 20px; }
+  .ot { font-size: 17px; font-weight: 600; margin: 8px 0 4px; } .om { font-size: 13px; color: #64748b; } .oe { font-size: 13px; color: #0284c7; font-weight: 600; margin: 6px 0 12px; }
+  .sb { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 20px; }
+  .s-antri { background: #fef3c7; color: #92400e; } .s-cleaning { background: #dbeafe; color: #1d4ed8; } .s-qc { background: #ede9fe; color: #6d28d9; }
+  .s-selesai { background: #dcfce7; color: #15803d; } .s-diambil { background: #f1f5f9; color: #475569; } .s-pri { background: #fff7ed; color: #c2410c; }
+  .ob { display: flex; gap: 8px; flex-wrap: wrap; }
+  .bt { padding: 10px 16px; border: 1px solid #cbd5e1; border-radius: 20px; background: #fff; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; }
+  .bt.g { background: #059669; color: #fff; border-color: #059669; } .bt.b { background: #0ea5e9; color: #fff; border-color: #0ea5e9; }
+  .modal { display: none; position: fixed; inset: 0; background: rgba(15,23,42,.5); z-index: 50; align-items: center; justify-content: center; padding: 14px; }
+  .mbox { background: #fff; border-radius: 20px; max-width: 440px; width: 100%; max-height: 92vh; overflow-y: auto; padding: 20px; }
+  .mh { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; } .mh h3 { font-size: 18px; } .mh small { color: #64748b; }
+  .mh button { border: 0; background: none; font-size: 20px; cursor: pointer; color: #64748b; }
+  .dbox { background: #f8fafc; border-radius: 14px; padding: 6px 14px; margin-bottom: 16px; }
+  .dr { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 14px; } .dr span { color: #64748b; } .dr b { text-align: right; }
+  .stp { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid #e2e8f0; border-radius: 14px; margin: 8px 0; cursor: pointer; }
+  .stp.cur { border-color: #0ea5e9; background: #f0f9ff; } .stp small { display: block; color: #64748b; font-size: 12px; margin-top: 2px; }
+  .sc { width: 40px; height: 40px; border-radius: 50%; background: #f1f5f9; display: flex; align-items: center; justify-content: center; flex: none; font-size: 18px; }
+  .sc.past { background: #10b981; color: #fff; } .sc.now { background: #0ea5e9; color: #fff; }
   .empty { text-align: center; padding: 40px; color: #94a3b8; font-size: 14px; }
 
   @media (max-width: 600px) {
@@ -376,6 +400,7 @@
     <button class="tab" id="tabBtn-transaksi" onclick="switchTab('transaksi', this)"><span class="ic">💰</span>Riwayat Keuangan</button>
     <button class="tab" id="tabBtn-gaji" onclick="switchTab('gaji', this)"><span class="ic">👥</span>Input Gaji</button>
     <button class="tab" id="tabBtn-riwayat" onclick="switchTab('riwayat', this)"><span class="ic">🧾</span>Riwayat Treatment</button>
+    <button class="tab" id="tabBtn-antrian" onclick="switchTab('antrian', this)"><span class="ic">🧼</span>Antrian Cucian</button>
     <div class="grp-l">Data &amp; Kategori</div>
     <button class="tab" id="tabBtn-layanan" onclick="switchTab('layanan', this)"><span class="ic">🧴</span>Daftar Layanan</button>
     <button class="tab" id="tabBtn-kategori" onclick="switchTab('kategori', this)"><span class="ic">🏷️</span>Kategori Transaksi</button>
@@ -479,6 +504,14 @@
       <button class="btn btn-primary" onclick="backupData()">⬇️ Backup Data</button>
       <input type="file" id="fileRestore" accept=".json" onchange="restoreData(this)">
     </div>
+  </div>
+
+  <!-- TAB ANTRIAN CUCIAN -->
+  <div id="tab-antrian" class="panel hidden" style="background:none;box-shadow:none;padding:0">
+    <h2 style="margin-bottom:12px">Antrian Cucian</h2>
+    <div class="fgrid" id="antriFilter"></div>
+    <div id="antriList"></div>
+    <div id="modalStatus" class="modal" onclick="if (event.target === this) tutupDetail()"><div class="mbox" id="modalBody"></div></div>
   </div>
 
   <!-- TAB LAPAK -->
@@ -611,9 +644,9 @@ const ROLES = {
   director: { label: 'Director', tabs: ['laporan', 'layanan', 'riwayat', 'transaksi', 'gaji', 'kategori', 'aktivitas', 'backup', 'lapak', 'akun'], canFinish: true,  hint: 'Akses penuh: laporan, transaksi, gaji, backup, akun.' },
   admin:    { label: 'Admin',    tabs: ['riwayat', 'transaksi', 'aktivitas'], canFinish: true,  hint: 'Lihat riwayat treatment, riwayat keuangan, dan aktivitas.' },
   kasir:    { label: 'Kasir',    tabs: ['kasir', 'riwayat'],            canFinish: false, hint: 'Input treatment baru dan lihat riwayat.' },
-  teknisi:  { label: 'Teknisi',  tabs: ['riwayat'],                     canFinish: true,  hint: 'Lihat antrian cucian dan tandai selesai.' }
+  teknisi:  { label: 'Teknisi',  tabs: ['antrian'],                     canFinish: true,  hint: 'Kerjakan antrian cucian dan ubah status pengerjaan.' }
 };
-const ALL_TABS = ['laporan','kasir','layanan','riwayat','transaksi','gaji','kategori','aktivitas','backup','lapak','akun'];
+const ALL_TABS = ['laporan','kasir','layanan','riwayat','transaksi','gaji','kategori','aktivitas','backup','lapak','akun','antrian'];
 let selectedRole = 'kasir';
 let currentRole = null;
 
@@ -748,6 +781,7 @@ function switchTab(name, btn) {
   if (name === 'aktivitas') loadAktivitas();
   if (name === 'akun') loadAkun();
   if (name === 'lapak') loadLapakList().then(renderLapak);
+  if (name === 'antrian') loadLapakList().then(loadAntrian);
 }
 
 // ============ LAYANAN ============
@@ -854,7 +888,7 @@ async function simpanTreatment() {
   if (ada && ada.length) { btn.disabled = false; btn.textContent = '💾 Simpan Order'; return err('No. invoice ' + inv + ' sudah dipakai, ganti nomor lain'); }
 
   const base = { customer, no_invoice: inv, no_hp: $('inHp').value.trim(), tgl_masuk: $('inMasuk').value, tgl_keluar: $('inKeluar').value,
-                 status: 'proses', lapak_id: currentLapak || parseInt($('inLapak').value) || null };
+                 status: 'antri', lapak_id: currentLapak || parseInt($('inLapak').value) || null };
   const rows = keranjang.map(x => ({ ...base, ...x }));
   const { error } = await db.from('transaksi').insert(rows);
   btn.disabled = false; btn.textContent = '💾 Simpan Order';
@@ -895,7 +929,7 @@ async function loadStats() {
   const today = new Date().toISOString().split('T')[0];
 
   const { data: hariIni } = await fl(db.from('transaksi').select('total').eq('tgl_masuk', today));
-  const { data: proses } = await fl(db.from('transaksi').select('id').eq('status', 'proses'));
+  const { data: proses } = await fl(db.from('transaksi').select('id').in('status', ['proses', 'antri', 'cleaning', 'qc']));
 
   document.getElementById('statHariIni').textContent = (hariIni || []).length;
   document.getElementById('statProses').textContent = (proses || []).length;
@@ -925,8 +959,8 @@ async function loadRiwayat() {
       <td><strong>Rp ${formatRp(t.total || 0)}</strong></td>
       <td>${t.tgl_masuk || '-'}</td>
       <td>${t.tgl_keluar || '-'}</td>
-      <td><span class="badge ${t.status === 'selesai' ? 'badge-selesai' : 'badge-proses'}">${t.status || 'proses'}</span></td>
-      <td>${(ROLES[currentRole] || ROLES.kasir).canFinish && t.status !== 'selesai'
+      <td><span class="badge ${['selesai', 'diambil'].includes(t.status) ? 'badge-selesai' : 'badge-proses'}">${t.status || 'proses'}</span></td>
+      <td>${(ROLES[currentRole] || ROLES.kasir).canFinish && !['selesai', 'diambil'].includes(t.status)
         ? `<button class="btn btn-success" onclick="tandaiSelesai(${t.id})">Selesai</button>` : ''} <button class="btn btn-green btn-sm" onclick="kirimWa(riwayatMap[${t.id}])">📲 Nota</button></td>
     </tr>
   `).join('');
@@ -1176,6 +1210,59 @@ async function simpanAkun() {
 async function hapusAkun(id) {
   if (!confirm('Hapus hak akses akun ini?')) return;
   await db.from('akun').delete().eq('id', id); logAct('Hapus akses akun #' + id); loadAkun();
+}
+
+// ============ ANTRIAN CUCIAN (Teknisi) ============
+const STATUS = {
+  antri: { ic: '📥', lb: 'Antri', ds: 'Pesanan sudah masuk, menunggu dikerjakan' },
+  cleaning: { ic: '🧼', lb: 'Cleaning', ds: 'Sepatu sedang dalam proses pencucian' },
+  qc: { ic: '🛡️', lb: 'Quality Control', ds: 'Pengecekan kualitas hasil pengerjaan' },
+  selesai: { ic: '✅', lb: 'Selesai', ds: 'Sudah selesai dan siap diambil pelanggan' },
+  diambil: { ic: '🤝', lb: 'Diambil', ds: 'Sepatu sudah diterima pelanggan' }
+};
+const URUT = ['antri', 'cleaning', 'qc', 'selesai', 'diambil'];
+let antriData = [], antriFilter = 'aktif';
+const stNorm = v => (!v || v === 'proses') ? 'antri' : v;
+const tglID = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
+
+async function loadAntrian() {
+  const { data } = await fl(db.from('transaksi').select('*').order('id', { ascending: false }).limit(300));
+  antriData = (data || []).map(x => ({ ...x, st: stNorm(x.status) })); renderAntrian();
+}
+function renderAntrian() {
+  const aktif = antriData.filter(x => x.st !== 'diambil'), cnt = k => aktif.filter(x => x.st === k).length;
+  const cards = [['aktif', '', 'Semua aktif', aktif.length], ...['antri', 'cleaning', 'qc', 'selesai'].map(k => [k, STATUS[k].ic, STATUS[k].lb, cnt(k)])];
+  $('antriFilter').innerHTML = cards.map(([k, ic, lb, n]) => `<div class="fc ${antriFilter === k ? 'on' : ''}" onclick="antriFilter='${k}';renderAntrian()"><div class="fic">${ic}</div><div class="fl">${lb}</div><div class="fn">${n}</div></div>`).join('');
+  const list = antriFilter === 'aktif' ? aktif : aktif.filter(x => x.st === antriFilter);
+  $('antriList').innerHTML = list.map(x => {
+    const nx = URUT[URUT.indexOf(x.st) + 1];
+    const aksi = x.st === 'selesai' ? `<button class="bt g" onclick="ubahStatus(${x.id},'diambil')">Tandai Diambil ✓</button>` : `<button class="bt b" onclick="ubahStatus(${x.id},'${nx}')">Lanjut: ${STATUS[nx].lb} →</button>`;
+    return `<div class="oc"><div class="oh"><b>${x.no_invoice || '#' + x.id}</b><span class="sb s-${x.st}">${STATUS[x.st].ic} ${STATUS[x.st].lb}</span>${x.prioritas ? '<span class="sb s-pri">⚡ Prioritas</span>' : ''}</div>
+      <div class="ot">${x.customer || '-'} · ${x.nama_produk || '-'}</div>
+      <div class="om">${x.jumlah || 1} pasang${x.nama_sepatu ? ' · ' + x.nama_sepatu : ''} · ${ln(x.lapak_id)}</div>
+      <div class="oe">⏰ Estimasi selesai: ${tglID(x.tgl_keluar)}</div>
+      <div class="ob"><button class="bt" onclick="bukaDetail(${x.id})">Detail</button>${aksi}</div></div>`;
+  }).join('') || '<div class="card empty">Tidak ada antrian</div>';
+}
+function bukaDetail(id) {
+  const x = antriData.find(r => r.id === id); if (!x) return;
+  const idx = URUT.indexOf(x.st), row = (a, b) => `<div class="dr"><span>${a}</span><b>${b}</b></div>`;
+  const steps = URUT.map((k, i) => `<div class="stp ${i === idx ? 'cur' : ''}" onclick="ubahStatus(${x.id},'${k}')"><div class="sc ${i < idx ? 'past' : i === idx ? 'now' : ''}">${i < idx ? '✓' : STATUS[k].ic}</div><div><b>${STATUS[k].lb}${i === idx ? ' · saat ini' : ''}</b><small>${STATUS[k].ds}</small></div></div>`).join('');
+  $('modalBody').innerHTML = `<div class="mh"><div><h3>📋 Status Pengerjaan</h3><small>${x.no_invoice || ''} · ${x.customer || ''}</small></div><button onclick="tutupDetail()">✕</button></div>
+    <div class="dbox">${row('Layanan', (x.nama_produk || '-') + ' · ' + (x.jumlah || 1) + ' pasang')}${row('Sepatu', x.nama_sepatu || '-')}${row('Karyawan', x.teknisi || 'Belum ditentukan')}${row('Lapak', ln(x.lapak_id))}${row('Tanggal masuk', tglID(x.tgl_masuk))}${row('Mulai cuci', tglID(x.tgl_mulai))}${row('Estimasi selesai', tglID(x.tgl_keluar))}${row('Total', rp(x.total || 0))}</div>
+    <div class="ctitle">Ubah status pengerjaan</div>${steps}`;
+  $('modalStatus').style.display = 'flex';
+}
+function tutupDetail() { $('modalStatus').style.display = 'none'; }
+async function ubahStatus(id, key) {
+  const x = antriData.find(r => r.id === id); if (!x || x.st === key) return;
+  const upd = { status: key };
+  if (['cleaning', 'qc', 'selesai'].includes(key)) { if (!x.tgl_mulai) upd.tgl_mulai = fd(new Date()); if (!x.teknisi) upd.teknisi = currentUser.email; }
+  const { error } = await db.from('transaksi').update(upd).eq('id', id);
+  if (error) { alert('Gagal ubah status: ' + error.message); return; }
+  Object.assign(x, upd, { st: key });
+  logAct('Status ' + (x.no_invoice || '#' + id) + ' → ' + STATUS[key].lb);
+  renderAntrian(); if ($('modalStatus').style.display === 'flex') bukaDetail(id);
 }
 
 // ============ UTIL ============
