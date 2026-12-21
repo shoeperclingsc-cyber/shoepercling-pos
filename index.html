@@ -609,7 +609,7 @@ let layananList = [];
 // ============ ROLE ============
 const ROLES = {
   director: { label: 'Director', tabs: ['laporan', 'layanan', 'riwayat', 'transaksi', 'gaji', 'kategori', 'aktivitas', 'backup', 'lapak', 'akun'], canFinish: true,  hint: 'Akses penuh: laporan, transaksi, gaji, backup, akun.' },
-  admin:    { label: 'Admin',    tabs: ['kasir', 'layanan', 'riwayat'], canFinish: true,  hint: 'Kelola layanan, transaksi, dan status.' },
+  admin:    { label: 'Admin',    tabs: ['riwayat', 'transaksi', 'aktivitas'], canFinish: true,  hint: 'Lihat riwayat treatment, riwayat keuangan, dan aktivitas.' },
   kasir:    { label: 'Kasir',    tabs: ['kasir', 'riwayat'],            canFinish: false, hint: 'Input treatment baru dan lihat riwayat.' },
   teknisi:  { label: 'Teknisi',  tabs: ['riwayat'],                     canFinish: true,  hint: 'Lihat antrian cucian dan tandai selesai.' }
 };
@@ -722,6 +722,7 @@ function showApp() {
   document.getElementById('gTgl').value = today;
   document.getElementById('gPeriode').value = today.slice(0, 7);
   $('inLapakWrap').style.display = currentLapak ? 'none' : '';
+  $('lapFilter').style.display = currentLapak ? 'none' : '';
   loadLapakList();
   loadLayanan();
   loadStats();
