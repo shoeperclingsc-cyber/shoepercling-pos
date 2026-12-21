@@ -433,6 +433,7 @@
       <div class="card"><div class="lbl">TOTAL UANG KELUAR</div><div class="big r" id="bKeluar">Rp 0</div></div>
       <div class="card"><div class="lbl">LAPAK AKTIF</div><div class="big" id="bLapak">0</div></div>
     </div>
+    <div class="card" id="opsBox"><div class="ctitle">Ringkasan Operasional</div><div class="stats4" id="opsStats"></div><div id="opsLate"></div></div>
     <div id="perLapakBox">
       <div class="card"><div class="ctitle">Ringkasan per Lapak Aktif</div><div class="lcards" id="lapakCards"></div></div>
       <div class="card"><div class="ctitle">Omzet vs Pengeluaran per Lapak</div><div class="chart" id="chartLapak"></div>
@@ -468,9 +469,10 @@
     <h2>Input Gaji Karyawan</h2>
     <div id="gajiAlert"></div>
     <div class="form-grid">
+      <div class="form-group"><label>Ambil dari Teknisi</label><select id="gTeknisi" onchange="hitungDariAntrian()"><option value="">— isi manual —</option></select></div>
       <div class="form-group"><label>Nama Karyawan</label><input type="text" id="gNama"></div>
       <div class="form-group"><label>Lapak</label><select id="gLapak"></select></div>
-      <div class="form-group"><label>Periode (bulan)</label><input type="month" id="gPeriode"></div>
+      <div class="form-group"><label>Periode (bulan)</label><input type="month" id="gPeriode" onchange="hitungDariAntrian()"></div>
       <div class="form-group"><label>Tanggal Bayar</label><input type="date" id="gTgl"></div>
       <div class="form-group"><label>Gaji Pokok</label><input type="number" id="gPokok" value="0" oninput="hitungGaji()"></div>
       <div class="form-group"><label>Jumlah Sepatu Dicuci</label><input type="number" id="gJml" value="0" oninput="hitungGaji()"></div>
@@ -693,21 +695,22 @@ async function doLogin() {
     return;
   }
 
-  // Cek role akun (diset di Supabase → Authentication → user metadata: {"role":"kasir"})
-  const { data: ak } = await db.from('akun').select('role,lapak_id').eq('email', email).maybeSingle();
-  const akunRole = (ak && ak.role) || (data.user.user_metadata && data.user.user_metadata.role) ||
-                   (data.user.app_metadata && data.user.app_metadata.role) || null;
-
-  if (akunRole && akunRole !== selectedRole) {
+  // Role HANYA dari tabel akun (diatur Director di menu Akun & Hak Akses)
+  const { data: ak, error: eAk } = await db.from('akun').select('role,lapak_id').eq('email', (data.user.email || email).toLowerCase()).maybeSingle();
+  if (eAk || !ak || !ROLES[ak.role]) {
     await db.auth.signOut();
-    alertBox.innerHTML = '<div class="alert alert-error">Akun ini terdaftar sebagai <b>' +
-      (ROLES[akunRole] ? ROLES[akunRole].label : akunRole) + '</b>, bukan ' + ROLES[selectedRole].label + '.</div>';
+    alertBox.innerHTML = '<div class="alert alert-error">Akun ini belum punya hak akses. Minta Director mendaftarkan email ini di menu Akun &amp; Hak Akses.</div>';
+    return;
+  }
+  if (ak.role !== selectedRole) {
+    await db.auth.signOut();
+    alertBox.innerHTML = '<div class="alert alert-error">Akun ini terdaftar sebagai <b>' + ROLES[ak.role].label + '</b>. Pilih tombol <b>' + ROLES[ak.role].label + '</b> di "Login Sebagai", lalu masuk lagi.</div>';
     return;
   }
 
   currentUser = data.user;
-  currentRole = akunRole || selectedRole;
-  currentLapak = (ak && ak.lapak_id) || null;
+  currentRole = ak.role;
+  currentLapak = ak.lapak_id || null;
   showApp();
 }
 
@@ -716,6 +719,7 @@ async function doLogout() {
   currentUser = null;
   currentRole = null;
   currentLapak = null;
+  stopLive();
   document.getElementById('mainApp').style.display = 'none';
   document.getElementById('loginScreen').style.display = 'block';
   document.body.classList.add('login-mode');
@@ -725,15 +729,12 @@ async function doLogout() {
 
 async function checkSession() {
   const { data } = await db.auth.getSession();
-  if (data.session) {
-    currentUser = data.session.user;
-    const m = currentUser.user_metadata || {};
-    const a = currentUser.app_metadata || {};
-    const { data: ak } = await db.from('akun').select('role,lapak_id').eq('email', currentUser.email).maybeSingle();
-    currentRole = (ak && ak.role) || m.role || a.role || 'kasir';
-    currentLapak = (ak && ak.lapak_id) || null;
-    showApp();
-  }
+  if (!data.session) return;
+  const u = data.session.user;
+  const { data: ak } = await db.from('akun').select('role,lapak_id').eq('email', (u.email || '').toLowerCase()).maybeSingle();
+  if (!ak || !ROLES[ak.role]) { await db.auth.signOut(); return; }
+  currentUser = u; currentRole = ak.role; currentLapak = ak.lapak_id || null;
+  showApp();
 }
 
 function showApp() {
@@ -771,6 +772,7 @@ function showApp() {
   loadLayanan();
   loadStats();
   loadRiwayat();
+  mulaiLive();
 }
 
 // ============ TAB ============
@@ -783,6 +785,7 @@ function switchTab(name, btn) {
   if (name === 'riwayat') loadRiwayat();
   if (name === 'layanan') loadLayanan();
   document.getElementById('periodBar').style.display = (name === 'laporan' || name === 'transaksi') ? 'flex' : 'none';
+  tabAktif = name;
   document.querySelector('.tabs').classList.remove('open'); $('scrim').classList.remove('open');
   $('statsKasir').style.display = (name === 'kasir' || name === 'riwayat') ? '' : 'none';
   if (name === 'laporan') loadLaporan();
@@ -865,9 +868,8 @@ function hitungTotal() {
   $('totalBayar').textContent = 'Rp ' + formatRp(t); return t;
 }
 async function setInvoice() {
-  const { data } = await db.from('transaksi').select('no_invoice').like('no_invoice', 'SC-%').order('no_invoice', { ascending: false }).limit(1);
-  const last = data && data[0] ? parseInt(data[0].no_invoice.slice(3)) || 0 : 0;
-  $('inInvoice').value = 'SC-' + String(last + 1).padStart(4, '0');
+  const { data } = await db.rpc('next_invoice');
+  if (data) $('inInvoice').value = data;
 }
 function tambahItem() {
   const sel = $('inLayanan'), opt = sel.options[sel.selectedIndex], al = $('kasirAlert');
@@ -895,8 +897,8 @@ async function simpanTreatment() {
   if (!keranjang.length) return err('Tambahkan minimal satu item');
 
   btn.disabled = true; btn.textContent = 'Menyimpan...'; al.innerHTML = '';
-  const { data: ada } = await db.from('transaksi').select('id').eq('no_invoice', inv).limit(1);
-  if (ada && ada.length) { btn.disabled = false; btn.textContent = '💾 Simpan Order'; return err('No. invoice ' + inv + ' sudah dipakai, ganti nomor lain'); }
+  const { data: ada } = await db.rpc('invoice_ada', { p: inv });
+  if (ada) { btn.disabled = false; btn.textContent = '💾 Simpan Order'; return err('No. invoice ' + inv + ' sudah dipakai, ganti nomor lain'); }
 
   const base = { customer, no_invoice: inv, no_hp: $('inHp').value.trim(), tgl_masuk: $('inMasuk').value, tgl_keluar: $('inKeluar').value,
                  status: 'antri', status_bayar: $('inBayar').value, lapak_id: currentLapak || parseInt($('inLapak').value) || null };
@@ -1055,7 +1057,7 @@ const jml = (r, j) => r.filter(x => x.jenis === j).reduce((s, x) => s + x.nomina
 
 // ---- Laporan ----
 async function loadLaporan() {
-  refreshRangeText();
+  refreshRangeText(); loadOps();
   const lf = currentLapak || $('lapFilter').value, f = q => lf ? q.eq('lapak_id', lf) : q;
   const [r, t, k, g] = await Promise.all([ambilRiwayat(), f(db.from('transaksi').select('total')), f(db.from('kas').select('jenis,nominal')), f(db.from('gaji').select('total'))]);
   const kd = k.data || [], sm = x => (x.data || []).reduce((s, y) => s + (y.total || 0), 0);
@@ -1152,6 +1154,7 @@ async function simpanGaji() {
   ['gNama'].forEach(i => $(i).value = ''); ['gPokok', 'gJml', 'gFee', 'gBonus', 'gPotong'].forEach(i => $(i).value = 0); hitungGaji(); loadGaji();
 }
 async function loadGaji() {
+  isiTeknisiSelect();
   const { data } = await db.from('gaji').select('*').order('id', { ascending: false }).limit(50);
   gajiList = data || [];
   $('tblGaji').innerHTML = gajiList.length ? gajiList.map(g => `<tr><td>${g.nama}</td><td>${ln(g.lapak_id)}</td><td>${g.periode}</td><td>${rp(g.total)}</td><td><button class="btn btn-red btn-sm" onclick="slipPdf(${g.id})">Slip PDF</button> <button class="btn btn-danger" onclick="hapusGaji(${g.id})">Hapus</button></td></tr>`).join('')
@@ -1239,7 +1242,7 @@ const tglID = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('id-ID', { d
 async function loadAntrian() {
   const { data } = await fl(db.from('transaksi').select('*').order('id', { ascending: false }).limit(300));
   antriData = (data || []).map(x => ({ ...x, st: stNorm(x.status) }));
-  const j = new Date(); $('antriInfo').textContent = 'Sistem terhubung · Diperbarui ' + String(j.getHours()).padStart(2, '0') + '.' + String(j.getMinutes()).padStart(2, '0');
+  const j = new Date(); $('antriInfo').textContent = (liveOn ? 'Live · ' : 'Sistem terhubung · ') + 'Diperbarui ' + String(j.getHours()).padStart(2, '0') + '.' + String(j.getMinutes()).padStart(2, '0');
   renderAntrian();
 }
 function renderAntrian() {
@@ -1276,11 +1279,64 @@ async function ubahStatus(id, key) {
   const x = antriData.find(r => r.id === id); if (!x || x.st === key) return;
   const upd = { status: key };
   if (['cleaning', 'qc', 'selesai'].includes(key)) { if (!x.tgl_mulai) upd.tgl_mulai = fd(new Date()); if (!x.teknisi) upd.teknisi = currentUser.email; }
+  if (key === 'selesai' || (key === 'diambil' && !x.tgl_selesai)) upd.tgl_selesai = fd(new Date());
   const { error } = await db.from('transaksi').update(upd).eq('id', id);
   if (error) { alert('Gagal ubah status: ' + error.message); return; }
   Object.assign(x, upd, { st: key });
   logAct('Status ' + (x.no_invoice || '#' + id) + ' → ' + STATUS[key].lb);
   renderAntrian(); if ($('modalStatus').style.display === 'flex') bukaDetail(id);
+}
+
+// ============ LIVE (real-time) ============
+let tabAktif = '', liveCh = null, liveTimer = null, liveOn = false;
+function refreshLive() {
+  clearTimeout(liveTimer);
+  liveTimer = setTimeout(() => {
+    if (tabAktif === 'laporan') loadLaporan();
+    else if (tabAktif === 'antrian') loadAntrian();
+    else if (tabAktif === 'riwayat') { loadRiwayat(); loadStats(); }
+    else if (tabAktif === 'transaksi') loadKas();
+    else if (tabAktif === 'gaji') loadGaji();
+  }, 700);
+}
+function mulaiLive() {
+  if (liveCh) return;
+  liveCh = db.channel('live-sc');
+  ['transaksi', 'kas', 'gaji'].forEach(t => liveCh.on('postgres_changes', { event: '*', schema: 'public', table: t }, refreshLive));
+  liveCh.subscribe(st => { liveOn = st === 'SUBSCRIBED'; });
+}
+function stopLive() { if (liveCh) { db.removeChannel(liveCh); liveCh = null; liveOn = false; } }
+
+// ============ RINGKASAN OPERASIONAL (Director) ============
+async function loadOps() {
+  const lf = currentLapak || $('lapFilter').value, f = q => lf ? q.eq('lapak_id', lf) : q;
+  const [a, b] = await Promise.all([f(db.from('transaksi').select('*').neq('status', 'diambil')), f(db.from('transaksi').select('id,no_invoice,total').eq('status_bayar', 'belum'))]);
+  const akt = (a.data || []).map(x => ({ ...x, st: stNorm(x.status) })), today = fd(new Date()), bl = b.data || [];
+  const telat = akt.filter(x => x.st !== 'selesai' && x.tgl_keluar && x.tgl_keluar < today);
+  const mini = (lb, n, sub, c) => `<div style="background:#f0f9ff;border-radius:10px;padding:10px 12px"><div class="lbl">${lb}</div><div style="font-size:22px;font-weight:700;color:${c}">${n}</div><div style="font-size:11px;color:#64748b">${sub}</div></div>`;
+  $('opsStats').innerHTML = mini('ANTRIAN AKTIF', akt.filter(x => x.st !== 'selesai').length, 'Sepatu belum selesai', '#0284c7') +
+    mini('SIAP DIAMBIL', akt.filter(x => x.st === 'selesai').length, 'Menunggu pelanggan', '#15803d') +
+    mini('TERLAMBAT', telat.length, 'Lewat estimasi selesai', telat.length ? '#b91c1c' : '#0f172a') +
+    mini('BELUM BAYAR', new Set(bl.map(x => x.no_invoice || 'id' + x.id)).size, rp(bl.reduce((s, x) => s + (x.total || 0), 0)), bl.length ? '#b45309' : '#0f172a');
+  $('opsLate').innerHTML = telat.length ? '<div style="margin-top:12px;font-size:12px;font-weight:600;color:#b91c1c">Perlu perhatian</div>' +
+    telat.slice(0, 5).map(x => `<div style="font-size:13px;padding:6px 0;border-bottom:1px solid #e2e8f0">${x.no_invoice || '#' + x.id} · ${x.customer || '-'} · ${x.nama_produk || ''} <span style="color:#b91c1c">(estimasi ${tglID(x.tgl_keluar)})</span></div>`).join('') : '';
+}
+
+// ============ GAJI OTOMATIS DARI ANTRIAN ============
+async function isiTeknisiSelect() {
+  const { data } = await db.from('akun').select('email,nama').eq('role', 'teknisi');
+  const cur = $('gTeknisi').value;
+  $('gTeknisi').innerHTML = '<option value="">— isi manual —</option>' + (data || []).map(a => `<option value="${a.email}" data-nama="${a.nama || ''}">${a.nama || a.email}</option>`).join('');
+  $('gTeknisi').value = cur;
+}
+async function hitungDariAntrian() {
+  const em = $('gTeknisi').value; if (!em || !$('gPeriode').value) return;
+  const per = $('gPeriode').value, [y, m] = per.split('-').map(Number), a = per + '-01', b = fd(new Date(y, m, 0));
+  const { data } = await db.from('transaksi').select('jumlah,tgl_selesai,tgl_mulai').eq('teknisi', em).in('status', ['selesai', 'diambil']);
+  const n = (data || []).filter(x => { const d = x.tgl_selesai || x.tgl_mulai || ''; return d >= a && d <= b; }).reduce((s, x) => s + (x.jumlah || 1), 0);
+  const opt = $('gTeknisi').options[$('gTeknisi').selectedIndex];
+  $('gNama').value = opt.dataset.nama || em; $('gJml').value = n; hitungGaji();
+  note('gajiAlert', 'Terisi otomatis: ' + n + ' sepatu selesai dikerjakan pada ' + per + '. Isi fee per sepatu.', true);
 }
 
 // ============ UTIL ============
