@@ -432,9 +432,11 @@
       <div class="card"><div class="lbl">SALDO KAS</div><div class="big g" id="bSaldo">Rp 0</div></div>
       <div class="card"><div class="lbl">TOTAL UANG MASUK</div><div class="big g" id="bMasuk">Rp 0</div></div>
       <div class="card"><div class="lbl">TOTAL UANG KELUAR</div><div class="big r" id="bKeluar">Rp 0</div></div>
+      <div class="card" style="border:1px dashed #f59e0b"><div class="lbl">DITAHAN (BELUM LUNAS)</div><div class="big" style="color:#b45309" id="bTahan">Rp 0</div><div style="font-size:11px;color:#64748b" id="bTahanSub">Belum masuk saldo & laba</div></div>
       <div class="card"><div class="lbl">LAPAK AKTIF</div><div class="big" id="bLapak">0</div></div>
     </div>
     <div class="card" id="opsBox"><div class="ctitle">Ringkasan Operasional</div><div class="stats4" id="opsStats"></div><div id="opsLate"></div></div>
+    <div class="card" id="tahanBox"><div class="ctitle">⏳ Belum Lunas — ditahan, belum masuk saldo kas &amp; laba</div><div id="tahanList"></div></div>
     <div id="perLapakBox">
       <div class="card"><div class="ctitle">Ringkasan per Lapak Aktif</div><div class="lcards" id="lapakCards"></div></div>
       <div class="card"><div class="ctitle">Omzet vs Pengeluaran per Lapak</div><div class="chart" id="chartLapak"></div>
@@ -1031,7 +1033,7 @@ async function loadRiwayat() {
       <td><strong>Rp ${formatRp(t.total || 0)}</strong></td>
       <td>${t.tgl_masuk || '-'}</td>
       <td>${t.tgl_keluar || '-'}</td>
-      <td><span class="badge ${['selesai', 'diambil'].includes(t.status) ? 'badge-selesai' : 'badge-proses'}">${t.status || 'proses'}</span></td>
+      <td><span class="badge ${['selesai', 'diambil'].includes(t.status) ? 'badge-selesai' : 'badge-proses'}">${t.status || 'proses'}</span><br>${t.status_bayar === 'belum' ? '<span class="sb s-bayar">⏳ BELUM LUNAS</span>' : '<span class="sb s-lunas">✅ LUNAS</span>'}</td>
       <td>${(ROLES[currentRole] || ROLES.kasir).canFinish && !['selesai', 'diambil'].includes(t.status)
         ? `<button class="btn btn-success" onclick="tandaiSelesai(${t.id})">Selesai</button>` : ''} <button class="btn btn-green btn-sm" onclick="kirimWa(riwayatMap[${t.id}])">📲 Nota</button>${currentRole === 'director' ? ` <button class="btn btn-danger" onclick="hapusRiwayat('transaksi', ${t.id})">🗑️ Hapus</button>` : ''}</td>
     </tr>
@@ -1107,10 +1109,12 @@ async function ambilRiwayat() {
   const [k, g] = await Promise.all([
     f(db.from('kas').select('*').gte('tanggal', a).lte('tanggal', b)),
     f(db.from('gaji').select('*').gte('tgl_bayar', a).lte('tgl_bayar', b))]);
+  const fees = await ambilFee(a, b);
   const r = [], seen = new Set();
   (tq.data || []).filter(x => x.status_bayar !== 'belum').forEach(x => r.push({ id: x.id, src: 'transaksi', tgl: x.tgl_bayar || x.tgl_masuk, lapak: x.lapak_id, jenis: 'Masuk', kategori: 'Treatment', ket: (x.customer || '') + ' - ' + (x.nama_produk || ''), nominal: x.total || 0, order: (x.no_invoice ? (seen.has(x.no_invoice) ? 0 : (seen.add(x.no_invoice), 1)) : 1) }));
   (k.data || []).forEach(x => r.push({ id: x.id, src: 'kas', tgl: x.tanggal, lapak: x.lapak_id, jenis: x.jenis === 'masuk' ? 'Masuk' : 'Keluar', kategori: x.kategori || '-', ket: x.keterangan || '', nominal: x.nominal || 0 }));
-  (g.data || []).forEach(x => r.push({ id: x.id, src: 'gaji', tgl: x.tgl_bayar, lapak: x.lapak_id, jenis: 'Keluar', kategori: 'Gaji', ket: 'Gaji ' + x.nama + ' (' + x.periode + ')', nominal: x.total || 0 }));
+  (g.data || []).forEach(x => r.push({ id: x.id, src: 'gaji', tgl: x.tgl_bayar, lapak: x.lapak_id, jenis: 'Keluar', kategori: 'Gaji', ket: 'Gaji ' + x.nama + ' (' + x.periode + ')' + (x.fee_otomatis ? ' - di luar fee, fee dicatat otomatis' : ''), nominal: gajiNonFee(x) }));
+  fees.forEach(x => r.push({ tgl: x.tgl, lapak: x.lapak_id, jenis: 'Keluar', kategori: 'Fee Teknisi', ket: x.teknisi + ' · ' + (x.no_invoice || '#' + x.id) + ' · ' + (x.nama_produk || '') + (x.prioritas ? ' ⚡' : ''), nominal: x.fee }));
   return r.sort((p, q) => p.tgl < q.tgl ? 1 : -1);
 }
 const jml = (r, j) => r.filter(x => x.jenis === j).reduce((s, x) => s + x.nominal, 0);
@@ -1119,10 +1123,10 @@ const jml = (r, j) => r.filter(x => x.jenis === j).reduce((s, x) => s + x.nomina
 async function loadLaporan() {
   refreshRangeText(); loadOps();
   const lf = currentLapak || $('lapFilter').value, f = q => lf ? q.eq('lapak_id', lf) : q;
-  const [r, t, k, g] = await Promise.all([ambilRiwayat(), f(db.from('transaksi').select('total,status_bayar')), f(db.from('kas').select('jenis,nominal')), f(db.from('gaji').select('total'))]);
+  const [r, t, k, g, fa] = await Promise.all([ambilRiwayat(), f(db.from('transaksi').select('total,status_bayar')), f(db.from('kas').select('jenis,nominal')), f(db.from('gaji').select('*')), ambilFee(null, null)]);
   const kd = k.data || [], sm = x => (x.data || []).reduce((s, y) => s + (y.total || 0), 0);
   const tm = sm({ data: (t.data || []).filter(y => y.status_bayar !== 'belum') }) + kd.filter(x => x.jenis === 'masuk').reduce((s, x) => s + x.nominal, 0);
-  const tk = kd.filter(x => x.jenis === 'keluar').reduce((s, x) => s + x.nominal, 0) + sm(g);
+  const tk = kd.filter(x => x.jenis === 'keluar').reduce((s, x) => s + x.nominal, 0) + (g.data || []).reduce((s, x) => s + gajiNonFee(x), 0) + fa.reduce((s, x) => s + x.fee, 0);
   $('bMasuk').textContent = rp(tm); $('bKeluar').textContent = rp(tk); $('bSaldo').textContent = rp(tm - tk);
   $('bSaldo').className = 'big ' + (tm - tk < 0 ? 'r' : 'g'); $('bLapak').textContent = lf ? 1 : lapakList.length;
   const m = jml(r, 'Masuk'), kk = jml(r, 'Keluar'), l = m - kk, pct = v => m ? (v / m * 100).toFixed(1) + '%' : '0%';
@@ -1209,8 +1213,9 @@ async function simpanGaji() {
   const v = id => parseInt($(id).value) || 0, nama = $('gNama').value.trim();
   if (!nama) { note('gajiAlert', 'Nama karyawan wajib diisi', false); return; }
   const row = { nama, lapak_id: parseInt($('gLapak').value) || null, periode: $('gPeriode').value, tgl_bayar: $('gTgl').value, pokok: v('gPokok'), jml_sepatu: v('gJml'), fee_sepatu: v('gFee'), bonus: v('gBonus'), potongan: v('gPotong'), total: hitungGaji() };
+  if (feeAuto !== null) row.fee_otomatis = true;
   const { error } = await db.from('gaji').insert(row);
-  if (error) { note('gajiAlert', 'Gagal: ' + error.message, false); return; }
+  if (error) { note('gajiAlert', 'Gagal: ' + error.message + (/fee_otomatis/.test(error.message) ? ' — jalankan di Supabase: alter table gaji add column if not exists fee_otomatis boolean default false;' : ''), false); return; }
   logAct('Input gaji ' + nama + ' ' + rp(row.total)); note('gajiAlert', '✅ Gaji tersimpan. Klik "Slip PDF" di tabel.', true);
   feeAuto = null; ['gNama'].forEach(i => $(i).value = ''); ['gPokok', 'gJml', 'gFee', 'gBonus', 'gPotong'].forEach(i => $(i).value = 0); hitungGaji(); loadGaji();
 }
@@ -1365,6 +1370,14 @@ async function ubahStatus(id, key, nama) {
   if (nama) tutupDetail(); else if ($('modalStatus').style.display === 'flex') bukaDetail(id);
 }
 
+async function tandaiLunasNota(ids) {
+  if (!confirm('Tandai nota ini LUNAS? Nominalnya masuk saldo kas dan laba hari ini.')) return;
+  const upd = { status_bayar: 'lunas', tgl_bayar: fd(new Date()) };
+  let { error } = await db.from('transaksi').update(upd).in('id', ids);
+  if (error && /tgl_bayar/.test(error.message)) { delete upd.tgl_bayar; ({ error } = await db.from('transaksi').update(upd).in('id', ids)); }
+  if (error) { alert('Gagal: ' + error.message); return; }
+  logAct('Lunas nota id ' + ids.join(',')); loadLaporan();
+}
 async function tandaiLunas(id) {
   const x = antriData.find(r => r.id === id); if (!x || x.status_bayar !== 'belum') return;
   if (!confirm('Tandai ' + (x.no_invoice || '') + ' sebagai LUNAS (Rp ' + formatRp(x.total || 0) + ')? Nominal ini akan masuk laporan keuangan hari ini.')) return;
@@ -1377,6 +1390,15 @@ async function tandaiLunas(id) {
 }
 
 // ============ FEE & REKAP TEKNISI ============
+const gajiNonFee = g => g.fee_otomatis ? (g.pokok || 0) + (g.bonus || 0) - (g.potongan || 0) : (g.total || 0);
+async function ambilFee(a, b) {
+  const lf = currentLapak || $('lapFilter').value;
+  if (!layananList.length) await loadLayanan();
+  let q = db.from('transaksi').select('id,no_invoice,customer,nama_produk,jumlah,produk_id,prioritas,status,teknisi,tgl_mulai,tgl_selesai,lapak_id');
+  if (lf) q = q.eq('lapak_id', lf);
+  const { data } = await q.limit(5000);
+  return (data || []).filter(x => sudahMulai(x)).map(x => ({ ...x, tgl: tglKerja(x), fee: feeBaris(x) })).filter(x => x.fee > 0 && x.tgl && (!a || (x.tgl >= a && x.tgl <= b)));
+}
 const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const feeLayanan = x => { const l = layananList.find(l => l.id === x.produk_id) || {}; return (l.fee || 0) + (x.prioritas ? (l.fee_prioritas || 0) : 0); };
 const sudahMulai = x => stNorm(x.status) !== 'antri' && !!x.teknisi;
@@ -1467,7 +1489,7 @@ function stopLive() { if (liveCh) { db.removeChannel(liveCh); liveCh = null; liv
 // ============ RINGKASAN OPERASIONAL (Director) ============
 async function loadOps() {
   const lf = currentLapak || $('lapFilter').value, f = q => lf ? q.eq('lapak_id', lf) : q;
-  const [a, b] = await Promise.all([f(db.from('transaksi').select('*').neq('status', 'diambil')), f(db.from('transaksi').select('id,no_invoice,total').eq('status_bayar', 'belum'))]);
+  const [a, b] = await Promise.all([f(db.from('transaksi').select('*').neq('status', 'diambil')), f(db.from('transaksi').select('id,no_invoice,customer,total,tgl_keluar').eq('status_bayar', 'belum'))]);
   const akt = (a.data || []).map(x => ({ ...x, st: stNorm(x.status) })), today = fd(new Date()), bl = b.data || [];
   const telat = akt.filter(x => x.st !== 'selesai' && x.tgl_keluar && x.tgl_keluar < today);
   const mini = (lb, n, sub, c) => `<div style="background:#f0f9ff;border-radius:10px;padding:10px 12px"><div class="lbl">${lb}</div><div style="font-size:22px;font-weight:700;color:${c}">${n}</div><div style="font-size:11px;color:#64748b">${sub}</div></div>`;
@@ -1475,6 +1497,10 @@ async function loadOps() {
     mini('SIAP DIAMBIL', akt.filter(x => x.st === 'selesai').length, 'Menunggu pelanggan', '#15803d') +
     mini('TERLAMBAT', telat.length, 'Lewat estimasi selesai', telat.length ? '#b91c1c' : '#0f172a') +
     mini('BELUM BAYAR', new Set(bl.map(x => x.no_invoice || 'id' + x.id)).size, rp(bl.reduce((s, x) => s + (x.total || 0), 0)), bl.length ? '#b45309' : '#0f172a');
+  const gn = {}; bl.forEach(x => { const k = x.no_invoice || 'id' + x.id; const e = gn[k] || (gn[k] = { inv: x.no_invoice || '#' + x.id, cust: x.customer, tgl: x.tgl_keluar, total: 0, ids: [] }); e.total += x.total || 0; e.ids.push(x.id); });
+  const gl = Object.values(gn), tt = bl.reduce((s, x) => s + (x.total || 0), 0);
+  $('bTahan').textContent = rp(tt); $('bTahanSub').textContent = gl.length + ' nota · belum masuk saldo & laba';
+  $('tahanList').innerHTML = gl.length ? '<table><thead><tr><th>Invoice</th><th>Customer</th><th>Estimasi</th><th>Nominal</th><th>Aksi</th></tr></thead><tbody>' + gl.map(e => `<tr><td>${esc(e.inv)}</td><td>${esc(e.cust || '-')}</td><td>${tglID(e.tgl)}</td><td><b>${rp(e.total)}</b></td><td><button class="btn btn-success" onclick="tandaiLunasNota([${e.ids}])">Tandai Lunas</button></td></tr>`).join('') + '</tbody></table>' : '<div class="empty">Tidak ada pesanan yang belum lunas 🎉</div>';
   $('opsLate').innerHTML = telat.length ? '<div style="margin-top:12px;font-size:12px;font-weight:600;color:#b91c1c">Perlu perhatian</div>' +
     telat.slice(0, 5).map(x => `<div style="font-size:13px;padding:6px 0;border-bottom:1px solid #e2e8f0">${x.no_invoice || '#' + x.id} · ${x.customer || '-'} · ${x.nama_produk || ''} <span style="color:#b91c1c">(estimasi ${tglID(x.tgl_keluar)})</span></div>`).join('') : '';
 }
