@@ -624,12 +624,16 @@
         <label>Fee Teknisi per Sepatu (Rp)</label>
         <input type="number" id="inFeeLayanan" placeholder="5000">
       </div>
+      <div class="form-group">
+        <label>Tambahan Fee Prioritas per Sepatu (Rp)</label>
+        <input type="number" id="inFeePrioLayanan" placeholder="2000">
+      </div>
     </div>
     <button class="btn btn-primary" onclick="simpanLayanan()">➕ Tambah Layanan</button>
     <div style="margin-top:20px">
       <table>
         <thead>
-          <tr><th>Nama Layanan</th><th>Harga</th><th>Fee Teknisi</th><th>Aksi</th></tr>
+          <tr><th>Nama Layanan</th><th>Harga</th><th>Fee Teknisi</th><th>+ Fee Prioritas</th><th>Aksi</th></tr>
         </thead>
         <tbody id="tblLayanan"></tbody>
       </table>
@@ -824,30 +828,32 @@ async function loadLayanan() {
   const { data, error } = await db.from('produk').select('*').order('id');
   if (error) { console.error(error); return; }
   layananList = data || [];
+  const tampil = layananList.filter(l => l.aktif !== false);
 
   // Isi dropdown
   const sel = document.getElementById('inLayanan');
   sel.innerHTML = '<option value="">-- Pilih Layanan --</option>';
-  layananList.forEach(l => {
+  tampil.forEach(l => {
     sel.innerHTML += `<option value="${l.id}" data-harga="${l.harga}" data-nama="${l.nama}">${l.nama} — Rp ${formatRp(l.harga)}</option>`;
   });
 
   // Isi tabel layanan
   const tbl = document.getElementById('tblLayanan');
-  if (layananList.length === 0) {
-    tbl.innerHTML = '<tr><td colspan="4" class="empty">Belum ada layanan</td></tr>';
+  if (tampil.length === 0) {
+    tbl.innerHTML = '<tr><td colspan="5" class="empty">Belum ada layanan</td></tr>';
   } else {
-    tbl.innerHTML = layananList.map(l => `
+    tbl.innerHTML = tampil.map(l => `
       <tr>
         <td>${l.nama}</td>
         <td>Rp ${formatRp(l.harga)}</td>
         <td>Rp ${formatRp(l.fee || 0)}</td>
-        <td><button class="btn btn-danger" onclick="hapusLayanan(${l.id})">Hapus</button></td>
+        <td>Rp ${formatRp(l.fee_prioritas || 0)}</td>
+        <td><button class="btn btn-green btn-sm" onclick="editFeeLayanan(${l.id})">✏️ Edit Fee</button> <button class="btn btn-danger" onclick="hapusLayanan(${l.id})">Hapus</button></td>
       </tr>
     `).join('');
   }
 
-  document.getElementById('statLayanan').textContent = layananList.length;
+  document.getElementById('statLayanan').textContent = tampil.length;
   hitungTotal();
 }
 
@@ -862,7 +868,8 @@ async function simpanLayanan() {
   }
 
   const fee = parseInt(document.getElementById('inFeeLayanan').value) || 0;
-  const { error } = await db.from('produk').insert({ nama, harga, fee });
+  const fee_prioritas = parseInt(document.getElementById('inFeePrioLayanan').value) || 0;
+  const { error } = await db.from('produk').insert({ nama, harga, fee, fee_prioritas });
   if (error) {
     alertBox.innerHTML = '<div class="alert alert-error">Gagal: ' + error.message + '</div>';
     return;
@@ -870,15 +877,30 @@ async function simpanLayanan() {
 
   alertBox.innerHTML = '<div class="alert alert-success">Layanan berhasil ditambahkan</div>';
   document.getElementById('inNamaLayanan').value = '';
-  document.getElementById('inHargaLayanan').value = ''; document.getElementById('inFeeLayanan').value = '';
+  document.getElementById('inHargaLayanan').value = ''; document.getElementById('inFeeLayanan').value = ''; document.getElementById('inFeePrioLayanan').value = '';
   loadLayanan();
   setTimeout(() => alertBox.innerHTML = '', 3000);
 }
 
+async function editFeeLayanan(id) {
+  const l = layananList.find(x => x.id === id); if (!l) return;
+  const f = prompt('Fee teknisi per sepatu untuk "' + l.nama + '" (Rp):', l.fee || 0); if (f === null) return;
+  const p = prompt('Tambahan fee jika PRIORITAS per sepatu (Rp):', l.fee_prioritas || 0); if (p === null) return;
+  const { error } = await db.from('produk').update({ fee: parseInt(f) || 0, fee_prioritas: parseInt(p) || 0 }).eq('id', id);
+  if (error) { alert('Gagal menyimpan: ' + error.message + '\n\nJalankan di Supabase: alter table produk add column if not exists fee_prioritas integer not null default 0;'); return; }
+  logAct('Ubah fee layanan ' + l.nama); loadLayanan();
+}
 async function hapusLayanan(id) {
   if (!confirm('Hapus layanan ini?')) return;
-  await db.from('produk').delete().eq('id', id);
-  logAct('Hapus layanan #' + id);
+  const { error } = await db.from('produk').delete().eq('id', id);
+  if (error) {
+    if (error.code === '23503' || /foreign key|violates/i.test(error.message)) {
+      if (!confirm('Layanan ini sudah dipakai di order lama, jadi tidak bisa dihapus permanen.\n\nSembunyikan saja dari daftar dan pilihan Kasir? Riwayat order dan perhitungan fee lama tetap aman.')) return;
+      const r = await db.from('produk').update({ aktif: false }).eq('id', id);
+      if (r.error) { alert('Gagal menyembunyikan layanan: ' + r.error.message + '\n\nJalankan di Supabase: alter table produk add column if not exists aktif boolean default true;'); return; }
+      logAct('Sembunyikan layanan #' + id);
+    } else { alert('Gagal menghapus: ' + error.message); return; }
+  } else logAct('Hapus layanan #' + id);
   loadLayanan();
 }
 
@@ -1336,9 +1358,10 @@ async function ubahStatus(id, key, nama) {
 
 // ============ FEE & REKAP TEKNISI ============
 const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const feeLayanan = x => ((layananList.find(l => l.id === x.produk_id) || {}).fee || 0);
+const feeLayanan = x => { const l = layananList.find(l => l.id === x.produk_id) || {}; return (l.fee || 0) + (x.prioritas ? (l.fee_prioritas || 0) : 0); };
+const sudahMulai = x => stNorm(x.status) !== 'antri' && !!x.teknisi;
 const feeBaris = x => feeLayanan(x) * (x.jumlah || 1);
-const tglKerja = x => x.tgl_selesai || x.tgl_mulai || '';
+const tglKerja = x => x.tgl_mulai || x.tgl_selesai || '';
 let teknisiList = [];
 async function muatTeknisi() {
   const { data, error } = await db.from('teknisi').select('id,nama').order('nama');
@@ -1357,19 +1380,19 @@ async function loadSaya() {
   $('sayaTek').value = namaSet.includes(pil) ? pil : '';
   const sel = $('sayaTek').value;
   const semua = semuaData.filter(x => (!sel || x.teknisi === sel) && tglKerja(x).startsWith(per));
-  const jadi = semua.filter(x => ['selesai', 'diambil'].includes(x.st));
+  const jadi = semua.filter(x => x.st !== 'antri');
   const sum = (a, f) => a.reduce((n, x) => n + f(x), 0);
   const sc = (lb, n, sub, c) => `<div class="card"><div class="lbl">${lb}</div><div class="big" style="color:${c}">${n}</div><div style="font-size:11px;color:#64748b;margin-top:2px">${sub}</div></div>`;
-  $('sayaStats').innerHTML = sc('HARI INI', sum(jadi.filter(x => tglKerja(x) === hari), x => x.jumlah || 1), 'Sepatu selesai', '#0284c7') +
-    sc('BULAN INI', sum(jadi, x => x.jumlah || 1), 'Sepatu selesai', '#15803d') +
+  $('sayaStats').innerHTML = sc('HARI INI', sum(jadi.filter(x => tglKerja(x) === hari), x => x.jumlah || 1), 'Sepatu dikerjakan', '#0284c7') +
+    sc('BULAN INI', sum(jadi, x => x.jumlah || 1), 'Sepatu dikerjakan', '#15803d') +
     sc('TOTAL FEE', rp(sum(jadi, feeBaris)), 'Belum termasuk bonus/potongan', '#d97706');
   if (!sel) {
     const per2 = namaSet.map(n => { const r = jadi.filter(x => x.teknisi === n); return { n, jml: sum(r, x => x.jumlah || 1), fee: sum(r, feeBaris) }; }).filter(r => r.jml);
-    $('sayaRingkas').innerHTML = per2.length ? '<table><thead><tr><th>Teknisi</th><th>Sepatu selesai</th><th>Total fee</th></tr></thead><tbody>' + per2.map(r => `<tr><td>${esc(r.n)}</td><td>${r.jml}</td><td>${rp(r.fee)}</td></tr>`).join('') + '</tbody></table>' : '';
+    $('sayaRingkas').innerHTML = per2.length ? '<table><thead><tr><th>Teknisi</th><th>Sepatu dikerjakan</th><th>Total fee</th></tr></thead><tbody>' + per2.map(r => `<tr><td>${esc(r.n)}</td><td>${r.jml}</td><td>${rp(r.fee)}</td></tr>`).join('') + '</tbody></table>' : '';
   } else $('sayaRingkas').innerHTML = '';
   $('tblSaya').innerHTML = semua.length ? semua.map(x => {
-    const ok = ['selesai', 'diambil'].includes(x.st), f = feeLayanan(x);
-    return `<tr><td>${tglID(tglKerja(x))}</td><td>${esc(x.no_invoice || '#' + x.id)}</td><td>${esc(x.nama_produk || '-')}<br><small style="color:#64748b">${esc(x.nama_sepatu || '')}</small></td><td>${x.jumlah || 1}</td><td>${esc(x.teknisi)}</td><td><span class="sb s-${x.st}">${STATUS[x.st].ic} ${STATUS[x.st].lb}</span></td><td>${ok ? rp(feeBaris(x)) + (f ? '' : ' <small style="color:#b91c1c">fee belum diisi</small>') : '<small style="color:#64748b">belum selesai</small>'}</td></tr>`;
+    const ok = x.st !== 'antri', f = feeLayanan(x);
+    return `<tr><td>${tglID(tglKerja(x))}</td><td>${esc(x.no_invoice || '#' + x.id)}</td><td>${esc(x.nama_produk || '-')}${x.prioritas ? ' ⚡' : ''}<br><small style="color:#64748b">${esc(x.nama_sepatu || '')}</small></td><td>${x.jumlah || 1}</td><td>${esc(x.teknisi)}</td><td><span class="sb s-${x.st}">${STATUS[x.st].ic} ${STATUS[x.st].lb}</span></td><td>${ok ? rp(feeBaris(x)) + (f ? '' : ' <small style="color:#b91c1c">fee belum diisi</small>') : '-'}</td></tr>`;
   }).join('') : '<tr><td colspan="7" class="empty">Belum ada data pengerjaan di bulan ini</td></tr>';
 }
 async function gantiTeknisi(id, nama) {
@@ -1449,13 +1472,13 @@ async function hitungDariAntrian() {
   const em = $('gTeknisi').value; if (!em || !$('gPeriode').value) return;
   const per = $('gPeriode').value, [y, m] = per.split('-').map(Number), a = per + '-01', b = fd(new Date(y, m, 0));
   if (!layananList.length) await loadLayanan();
-  const { data } = await db.from('transaksi').select('jumlah,produk_id,tgl_selesai,tgl_mulai').eq('teknisi', em).in('status', ['selesai', 'diambil']);
-  const ok = (data || []).filter(x => { const d = x.tgl_selesai || x.tgl_mulai || ''; return d >= a && d <= b; });
+  const { data } = await db.from('transaksi').select('jumlah,produk_id,prioritas,status,teknisi,tgl_selesai,tgl_mulai').eq('teknisi', em);
+  const ok = (data || []).filter(x => { const d = tglKerja(x); return sudahMulai(x) && d >= a && d <= b; });
   const n = ok.reduce((s, x) => s + (x.jumlah || 1), 0), feeTot = ok.reduce((s, x) => s + feeBaris(x), 0);
   const tanpaFee = ok.filter(x => !feeLayanan(x)).length;
   const opt = $('gTeknisi').options[$('gTeknisi').selectedIndex];
   $('gNama').value = opt.dataset.nama || em; $('gJml').value = n; $('gFee').value = n ? Math.round(feeTot / n) : 0; feeAuto = feeTot; hitungGaji();
-  note('gajiAlert', 'Terisi otomatis: ' + n + ' sepatu selesai pada ' + per + ', total fee ' + rp(feeTot) + '.' + (tanpaFee ? ' ⚠️ ' + tanpaFee + ' pesanan memakai layanan yang fee-nya belum diisi (cek Daftar Layanan).' : ''), !tanpaFee);
+  note('gajiAlert', 'Terisi otomatis: ' + n + ' sepatu dikerjakan pada ' + per + ', total fee ' + rp(feeTot) + '.' + (tanpaFee ? ' ⚠️ ' + tanpaFee + ' pesanan memakai layanan yang fee-nya belum diisi (cek Daftar Layanan).' : ''), !tanpaFee);
 }
 
 // ============ UTIL ============
