@@ -671,6 +671,11 @@
 const SUPABASE_URL = 'https://vaevhabasokguwwmmusk.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_3ZQTw6v2H4ebnkNPvGH3Fg_FQWh3HzG';
 
+// Login cepat Teknisi: menekan tombol "Teknisi" di halaman login langsung masuk, tanpa mengetik akun.
+// Isi email & password akun Teknisi di bawah ini. Kosongkan keduanya untuk mematikan fitur ini. Pakai password khusus yang tidak dipakai di tempat lain.
+const TEKNISI_EMAIL = '';
+const TEKNISI_PASSWORD = '';
+
 // ============ INIT ============
 const { createClient } = supabase;
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -693,9 +698,17 @@ function pilihRole(role) {
   selectedRole = role;
   document.querySelectorAll('.role-btn').forEach(b => b.classList.toggle('active', b.dataset.role === role));
   document.getElementById('roleHint').textContent = ROLES[role].hint;
+  if (role === 'teknisi' && TEKNISI_EMAIL && TEKNISI_PASSWORD) masukTeknisiCepat();
 }
 
 // ============ AUTH ============
+function masukTeknisiCepat() {
+  selectedRole = 'teknisi';
+  document.getElementById('loginEmail').value = TEKNISI_EMAIL;
+  document.getElementById('loginPassword').value = TEKNISI_PASSWORD;
+  doLogin();
+}
+
 async function doLogin() {
   const email = document.getElementById('loginEmail').value.trim();
   const password = document.getElementById('loginPassword').value;
