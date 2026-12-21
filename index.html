@@ -524,6 +524,7 @@
       <div class="form-group"><label>Layanan</label><select id="inLayanan"></select></div>
       <div class="form-group"><label>Jumlah</label><input type="number" id="inJumlah" value="1" min="1"></div>
       <div class="form-group"><label>Diskon (Rp)</label><input type="number" id="inDiskon" value="0" min="0"></div>
+      <div class="form-group"><label>Prioritas</label><select id="inPrioritas"><option value="0">Reguler</option><option value="1">⚡ Prioritas (+Rp 10.000)</option></select></div>
     </div>
     <button class="btn btn-sm" style="background:#e0f2fe;color:#0369a1;margin-bottom:12px" onclick="tambahItem()">➕ Tambah Item</button>
     <div class="tbl-wrap" style="margin-bottom:14px"><table><thead><tr><th>Sepatu</th><th>Layanan</th><th>Jml</th><th>Diskon</th><th>Subtotal</th><th></th></tr></thead><tbody id="tblKeranjang"></tbody></table></div>
@@ -810,6 +811,7 @@ async function hapusLayanan(id) {
 }
 
 // ============ HITUNG TOTAL ============
+const BIAYA_PRIORITAS = 10000;
 let keranjang = [], lastNota = null; const riwayatMap = {};
 
 function hitungTotal() {
@@ -824,14 +826,14 @@ async function setInvoice() {
 function tambahItem() {
   const sel = $('inLayanan'), opt = sel.options[sel.selectedIndex], al = $('kasirAlert');
   if (!sel.value) { al.innerHTML = '<div class="alert alert-error">Pilih layanan dulu</div>'; return false; }
-  const jumlah = parseInt($('inJumlah').value) || 1, diskon = parseInt($('inDiskon').value) || 0, harga = parseInt(opt.dataset.harga) || 0;
-  keranjang.push({ produk_id: parseInt(sel.value), nama_produk: opt.dataset.nama, nama_sepatu: $('inSepatu').value.trim(), jumlah, diskon, total: Math.max(0, harga * jumlah - diskon) });
-  al.innerHTML = ''; sel.value = ''; $('inSepatu').value = ''; $('inJumlah').value = '1'; $('inDiskon').value = '0';
+  const jumlah = parseInt($('inJumlah').value) || 1, diskon = parseInt($('inDiskon').value) || 0, harga = parseInt(opt.dataset.harga) || 0, prio = $('inPrioritas').value === '1';
+  keranjang.push({ produk_id: parseInt(sel.value), nama_produk: opt.dataset.nama, nama_sepatu: $('inSepatu').value.trim(), jumlah, diskon, prioritas: prio, total: Math.max(0, harga * jumlah - diskon + (prio ? BIAYA_PRIORITAS * jumlah : 0)) });
+  al.innerHTML = ''; sel.value = ''; $('inSepatu').value = ''; $('inJumlah').value = '1'; $('inDiskon').value = '0'; $('inPrioritas').value = '0';
   renderKeranjang(); return true;
 }
 function hapusItem(i) { keranjang.splice(i, 1); renderKeranjang(); }
 function renderKeranjang() {
-  $('tblKeranjang').innerHTML = keranjang.length ? keranjang.map((x, i) => `<tr><td>${x.nama_sepatu || '-'}</td><td>${x.nama_produk}</td><td>${x.jumlah}</td><td>Rp ${formatRp(x.diskon)}</td><td>Rp ${formatRp(x.total)}</td><td><button class="btn btn-danger" onclick="hapusItem(${i})">✕</button></td></tr>`).join('')
+  $('tblKeranjang').innerHTML = keranjang.length ? keranjang.map((x, i) => `<tr><td>${x.nama_sepatu || '-'}</td><td>${x.nama_produk}${x.prioritas ? ' <b style="color:#0284c7">⚡ Prioritas</b>' : ''}</td><td>${x.jumlah}</td><td>Rp ${formatRp(x.diskon)}</td><td>Rp ${formatRp(x.total)}</td><td><button class="btn btn-danger" onclick="hapusItem(${i})">✕</button></td></tr>`).join('')
     : '<tr><td colspan="6" class="empty">Belum ada item. Pilih layanan lalu tekan Tambah Item.</td></tr>';
   hitungTotal();
 }
@@ -872,7 +874,7 @@ function noWa(h) {
 }
 function teksNota(o) {
   const it = o.items || [], tot = it.reduce((s, x) => s + (x.total || 0), 0);
-  const baris = it.map((x, i) => `${i + 1}. ${x.nama_sepatu ? x.nama_sepatu + ' - ' : ''}${x.nama_produk} x${x.jumlah} = Rp ${formatRp(x.total || 0)}${x.diskon ? ' (diskon Rp ' + formatRp(x.diskon) + ')' : ''}`).join('\n');
+  const baris = it.map((x, i) => `${i + 1}. ${x.nama_sepatu ? x.nama_sepatu + ' - ' : ''}${x.nama_produk}${x.prioritas ? ' (Prioritas +Rp ' + formatRp(BIAYA_PRIORITAS * x.jumlah) + ')' : ''} x${x.jumlah} = Rp ${formatRp(x.total || 0)}${x.diskon ? ' (diskon Rp ' + formatRp(x.diskon) + ')' : ''}`).join('\n');
   return `*SHOEPERCLING.SC*\nNota Online${o.lapak_id ? ' - ' + ln(o.lapak_id) : ''}\n\nNo. Invoice: ${o.no_invoice || '-'}\nCustomer: ${o.customer}\nTanggal masuk: ${o.tgl_masuk}\nEstimasi selesai: ${o.tgl_keluar}\n\n${baris}\n\n*Total: Rp ${formatRp(tot)}*\n\nTerima kasih sudah mempercayakan sepatu Anda kepada kami 🙏`;
 }
 function orderDari(t) { return { ...t, items: t.no_invoice ? Object.values(riwayatMap).filter(x => x.no_invoice === t.no_invoice) : [t] }; }
@@ -916,7 +918,7 @@ async function loadRiwayat() {
   tbl.innerHTML = data.map(t => `
     <tr>
       <td><strong>${t.customer || '-'}</strong><br><small style="color:#64748b">${t.no_invoice || ''}</small></td>
-      <td>${t.nama_produk || '-'}<br><small style="color:#64748b">${t.nama_sepatu || ''}</small></td>
+      <td>${t.nama_produk || '-'}<br><small style="color:#64748b">${t.nama_sepatu || ''}</small>${t.prioritas ? ' <span class="badge badge-proses">⚡ Prioritas</span>' : ''}</td>
       <td>${t.jumlah || 1}</td>
       <td>Rp ${formatRp(t.diskon || 0)}</td>
       <td><strong>Rp ${formatRp(t.total || 0)}</strong></td>
