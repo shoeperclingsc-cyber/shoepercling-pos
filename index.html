@@ -316,6 +316,10 @@
   .stp.cur { border-color: #0ea5e9; background: #f0f9ff; } .stp small { display: block; color: #64748b; font-size: 12px; margin-top: 2px; }
   .sc { width: 40px; height: 40px; border-radius: 50%; background: #f1f5f9; display: flex; align-items: center; justify-content: center; flex: none; font-size: 18px; }
   .sc.past { background: #10b981; color: #fff; } .sc.now { background: #0ea5e9; color: #fff; }
+  .banner { background: linear-gradient(135deg, #0ea5e9, #0284c7); color: #fff; border-radius: 16px; padding: 16px 18px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .banner b { font-size: 18px; } .banner small { display: block; opacity: .9; font-size: 12px; margin-top: 3px; }
+  .banner button { background: #fff; color: #0369a1; border: 0; border-radius: 20px; padding: 8px 14px; font-weight: 600; cursor: pointer; font-family: inherit; }
+  .s-bayar { background: #fef3c7; color: #b45309; font-size: 10px; } .s-pri { background: #ffe4e6; color: #be123c; font-size: 10px; }
   .empty { text-align: center; padding: 40px; color: #94a3b8; font-size: 14px; }
 
   @media (max-width: 600px) {
@@ -508,9 +512,15 @@
 
   <!-- TAB ANTRIAN CUCIAN -->
   <div id="tab-antrian" class="panel hidden" style="background:none;box-shadow:none;padding:0">
-    <h2 style="margin-bottom:12px">Antrian Cucian</h2>
-    <div class="fgrid" id="antriFilter"></div>
-    <div id="antriList"></div>
+    <div class="banner"><div><b>Antrian Cucian</b><small id="antriInfo">Sistem terhubung</small></div><button onclick="loadAntrian()">⟳ Refresh</button></div>
+    <div class="stats4" id="antriStats"></div>
+    <div class="card">
+      <div class="ctitle" style="margin-bottom:2px">⚙️ Alur Pengerjaan Sepatu</div>
+      <p style="font-size:12px;color:#64748b;margin-bottom:12px">Pilih tahap untuk melihat pesanan dan memperbarui progresnya.</p>
+      <input type="text" id="antriCari" placeholder="Cari invoice / customer..." oninput="renderAntrian()" style="width:100%;padding:11px 14px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;margin-bottom:14px;font-family:inherit">
+      <div class="fgrid" id="antriFilter"></div>
+      <div id="antriList"></div>
+    </div>
     <div id="modalStatus" class="modal" onclick="if (event.target === this) tutupDetail()"><div class="mbox" id="modalBody"></div></div>
   </div>
 
@@ -549,6 +559,7 @@
       <div class="form-group"><label>No. HP / WhatsApp</label><input type="tel" id="inHp" placeholder="08xxxxxxxxxx"></div>
       <div class="form-group"><label>Tanggal Masuk</label><input type="date" id="inMasuk"></div>
       <div class="form-group"><label>Tanggal Keluar (estimasi)</label><input type="date" id="inKeluar"></div>
+      <div class="form-group"><label>Pembayaran</label><select id="inBayar"><option value="lunas">✅ Lunas</option><option value="belum">⏳ Belum lunas</option></select></div>
     </div>
     <h3 style="margin:18px 0 4px;font-size:14px;color:#0369a1">Item Sepatu</h3>
     <p style="font-size:12px;color:#64748b;margin-bottom:10px">Satu nota bisa berisi banyak sepatu dengan treatment berbeda. Isi satu item, tekan Tambah Item, ulangi untuk sepatu berikutnya.</p>
@@ -888,7 +899,7 @@ async function simpanTreatment() {
   if (ada && ada.length) { btn.disabled = false; btn.textContent = '💾 Simpan Order'; return err('No. invoice ' + inv + ' sudah dipakai, ganti nomor lain'); }
 
   const base = { customer, no_invoice: inv, no_hp: $('inHp').value.trim(), tgl_masuk: $('inMasuk').value, tgl_keluar: $('inKeluar').value,
-                 status: 'antri', lapak_id: currentLapak || parseInt($('inLapak').value) || null };
+                 status: 'antri', status_bayar: $('inBayar').value, lapak_id: currentLapak || parseInt($('inLapak').value) || null };
   const rows = keranjang.map(x => ({ ...base, ...x }));
   const { error } = await db.from('transaksi').insert(rows);
   btn.disabled = false; btn.textContent = '💾 Simpan Order';
@@ -910,7 +921,7 @@ function noWa(h) {
 function teksNota(o) {
   const it = o.items || [], tot = it.reduce((s, x) => s + (x.total || 0), 0);
   const baris = it.map((x, i) => `${i + 1}. ${x.nama_sepatu ? x.nama_sepatu + ' - ' : ''}${x.nama_produk}${x.prioritas ? ' (Prioritas +Rp ' + formatRp(BIAYA_PRIORITAS * x.jumlah) + ')' : ''} x${x.jumlah} = Rp ${formatRp(x.total || 0)}${x.diskon ? ' (diskon Rp ' + formatRp(x.diskon) + ')' : ''}`).join('\n');
-  return `*SHOEPERCLING.SC*\nNota Online${o.lapak_id ? ' - ' + ln(o.lapak_id) : ''}\n\nNo. Invoice: ${o.no_invoice || '-'}\nCustomer: ${o.customer}\nTanggal masuk: ${o.tgl_masuk}\nEstimasi selesai: ${o.tgl_keluar}\n\n${baris}\n\n*Total: Rp ${formatRp(tot)}*\n\nTerima kasih sudah mempercayakan sepatu Anda kepada kami 🙏`;
+  return `*SHOEPERCLING.SC*\nNota Online${o.lapak_id ? ' - ' + ln(o.lapak_id) : ''}\n\nNo. Invoice: ${o.no_invoice || '-'}\nCustomer: ${o.customer}\nTanggal masuk: ${o.tgl_masuk}\nEstimasi selesai: ${o.tgl_keluar}\n\n${baris}\n\n*Total: Rp ${formatRp(tot)}*${it[0] && it[0].status_bayar ? '\nPembayaran: ' + (it[0].status_bayar === 'lunas' ? 'Lunas' : 'Belum lunas') : ''}\n\nTerima kasih sudah mempercayakan sepatu Anda kepada kami 🙏`;
 }
 function orderDari(t) { return { ...t, items: t.no_invoice ? Object.values(riwayatMap).filter(x => x.no_invoice === t.no_invoice) : [t] }; }
 function tampilNota(o) { lastNota = o; $('notaText').textContent = teksNota(o); $('notaBox').style.display = 'block'; }
@@ -1227,29 +1238,36 @@ const tglID = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('id-ID', { d
 
 async function loadAntrian() {
   const { data } = await fl(db.from('transaksi').select('*').order('id', { ascending: false }).limit(300));
-  antriData = (data || []).map(x => ({ ...x, st: stNorm(x.status) })); renderAntrian();
+  antriData = (data || []).map(x => ({ ...x, st: stNorm(x.status) }));
+  const j = new Date(); $('antriInfo').textContent = 'Sistem terhubung · Diperbarui ' + String(j.getHours()).padStart(2, '0') + '.' + String(j.getMinutes()).padStart(2, '0');
+  renderAntrian();
 }
 function renderAntrian() {
   const aktif = antriData.filter(x => x.st !== 'diambil'), cnt = k => aktif.filter(x => x.st === k).length;
+  const sc = (lb, n, sub, c) => `<div class="card"><div class="lbl">${lb}</div><div class="big" style="color:${c}">${n}</div><div style="font-size:11px;color:#64748b;margin-top:2px">${sub}</div></div>`;
+  $('antriStats').innerHTML = sc('PESANAN AKTIF', aktif.length, 'Belum diambil', '#0f172a') + sc('ANTRIAN BARU', cnt('antri'), 'Menunggu proses', '#0284c7') +
+    sc('SEDANG DIKERJAKAN', cnt('cleaning') + cnt('qc'), 'Dalam tahap cleaning &amp; QC', '#d97706') + sc('SIAP DIAMBIL', cnt('selesai'), 'Menunggu pelanggan', '#15803d');
   const cards = [['aktif', '', 'Semua aktif', aktif.length], ...['antri', 'cleaning', 'qc', 'selesai'].map(k => [k, STATUS[k].ic, STATUS[k].lb, cnt(k)])];
   $('antriFilter').innerHTML = cards.map(([k, ic, lb, n]) => `<div class="fc ${antriFilter === k ? 'on' : ''}" onclick="antriFilter='${k}';renderAntrian()"><div class="fic">${ic}</div><div class="fl">${lb}</div><div class="fn">${n}</div></div>`).join('');
-  const list = antriFilter === 'aktif' ? aktif : aktif.filter(x => x.st === antriFilter);
+  const q = ($('antriCari').value || '').toLowerCase();
+  let list = antriFilter === 'aktif' ? aktif : aktif.filter(x => x.st === antriFilter);
+  if (q) list = list.filter(x => ((x.no_invoice || '') + ' ' + (x.customer || '')).toLowerCase().includes(q));
   $('antriList').innerHTML = list.map(x => {
     const nx = URUT[URUT.indexOf(x.st) + 1];
     const aksi = x.st === 'selesai' ? `<button class="bt g" onclick="ubahStatus(${x.id},'diambil')">Tandai Diambil ✓</button>` : `<button class="bt b" onclick="ubahStatus(${x.id},'${nx}')">Lanjut: ${STATUS[nx].lb} →</button>`;
-    return `<div class="oc"><div class="oh"><b>${x.no_invoice || '#' + x.id}</b><span class="sb s-${x.st}">${STATUS[x.st].ic} ${STATUS[x.st].lb}</span>${x.prioritas ? '<span class="sb s-pri">⚡ Prioritas</span>' : ''}</div>
+    return `<div class="oc"><div class="oh"><b>${x.no_invoice || '#' + x.id}</b><span class="sb s-${x.st}">${STATUS[x.st].ic} ${STATUS[x.st].lb}</span>${x.status_bayar === 'belum' ? '<span class="sb s-bayar">BELUM BAYAR</span>' : ''}${x.prioritas ? '<span class="sb s-pri">PRIORITY</span>' : ''}</div>
       <div class="ot">${x.customer || '-'} · ${x.nama_produk || '-'}</div>
       <div class="om">${x.jumlah || 1} pasang${x.nama_sepatu ? ' · ' + x.nama_sepatu : ''} · ${ln(x.lapak_id)}</div>
       <div class="oe">⏰ Estimasi selesai: ${tglID(x.tgl_keluar)}</div>
       <div class="ob"><button class="bt" onclick="bukaDetail(${x.id})">Detail</button>${aksi}</div></div>`;
-  }).join('') || '<div class="card empty">Tidak ada antrian</div>';
+  }).join('') || '<div class="empty">Tidak ada antrian</div>';
 }
 function bukaDetail(id) {
   const x = antriData.find(r => r.id === id); if (!x) return;
   const idx = URUT.indexOf(x.st), row = (a, b) => `<div class="dr"><span>${a}</span><b>${b}</b></div>`;
   const steps = URUT.map((k, i) => `<div class="stp ${i === idx ? 'cur' : ''}" onclick="ubahStatus(${x.id},'${k}')"><div class="sc ${i < idx ? 'past' : i === idx ? 'now' : ''}">${i < idx ? '✓' : STATUS[k].ic}</div><div><b>${STATUS[k].lb}${i === idx ? ' · saat ini' : ''}</b><small>${STATUS[k].ds}</small></div></div>`).join('');
   $('modalBody').innerHTML = `<div class="mh"><div><h3>📋 Status Pengerjaan</h3><small>${x.no_invoice || ''} · ${x.customer || ''}</small></div><button onclick="tutupDetail()">✕</button></div>
-    <div class="dbox">${row('Layanan', (x.nama_produk || '-') + ' · ' + (x.jumlah || 1) + ' pasang')}${row('Sepatu', x.nama_sepatu || '-')}${row('Karyawan', x.teknisi || 'Belum ditentukan')}${row('Lapak', ln(x.lapak_id))}${row('Tanggal masuk', tglID(x.tgl_masuk))}${row('Mulai cuci', tglID(x.tgl_mulai))}${row('Estimasi selesai', tglID(x.tgl_keluar))}${row('Total', rp(x.total || 0))}</div>
+    <div class="dbox">${row('Layanan', (x.nama_produk || '-') + ' · ' + (x.jumlah || 1) + ' pasang')}${row('Sepatu', x.nama_sepatu || '-')}${row('Karyawan', x.teknisi || 'Belum ditentukan')}${row('Lapak', ln(x.lapak_id))}${row('Tanggal masuk', tglID(x.tgl_masuk))}${row('Mulai cuci', tglID(x.tgl_mulai))}${row('Estimasi selesai', tglID(x.tgl_keluar))}${row('Pembayaran', [x.status_bayar === 'lunas' ? '✅ Lunas' : x.status_bayar === 'belum' ? '⏳ Belum lunas' : null, rp(x.total || 0)].filter(Boolean).join(' · '))}</div>
     <div class="ctitle">Ubah status pengerjaan</div>${steps}`;
   $('modalStatus').style.display = 'flex';
 }
