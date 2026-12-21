@@ -462,7 +462,7 @@
       <button class="btn btn-red btn-sm" onclick="exportPDF()">⬇️ PDF</button>
       <span style="font-size:12px;color:#64748b">Sesuai periode di atas (mingguan / bulanan / tahunan)</span>
     </div>
-    <div class="tbl-wrap"><table><thead><tr><th>Tanggal</th><th>Lapak</th><th>Jenis</th><th>Kategori</th><th>Keterangan</th><th>Nominal</th></tr></thead><tbody id="tblKas"></tbody></table></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Tanggal</th><th>Lapak</th><th>Jenis</th><th>Kategori</th><th>Keterangan</th><th>Nominal</th><th>Aksi</th></tr></thead><tbody id="tblKas"></tbody></table></div>
   </div>
 
   <!-- TAB GAJI -->
@@ -882,6 +882,20 @@ async function hapusLayanan(id) {
   loadLayanan();
 }
 
+// ============ HAPUS RIWAYAT (Director) ============
+async function hapusRiwayat(src, id) {
+  if (currentRole !== 'director') { alert('Hanya Director yang boleh menghapus'); return; }
+  if (!['transaksi', 'kas', 'gaji'].includes(src)) return;
+  const nama = { transaksi: 'order/treatment', kas: 'catatan kas', gaji: 'data gaji' }[src];
+  if (!confirm('Hapus ' + nama + ' ini secara permanen? Total laporan keuangan ikut berubah dan tidak bisa dikembalikan.')) return;
+  const { error } = await db.from(src).delete().eq('id', id);
+  if (error) { alert('Gagal menghapus: ' + error.message); return; }
+  logAct('Hapus ' + nama + ' #' + id);
+  loadRiwayat(); loadStats();
+  if (tabAktif === 'transaksi') loadKas();
+  if (tabAktif === 'laporan') loadLaporan();
+}
+
 // ============ HITUNG TOTAL ============
 const BIAYA_PRIORITAS = 10000;
 let keranjang = [], lastNota = null; const riwayatMap = {};
@@ -997,7 +1011,7 @@ async function loadRiwayat() {
       <td>${t.tgl_keluar || '-'}</td>
       <td><span class="badge ${['selesai', 'diambil'].includes(t.status) ? 'badge-selesai' : 'badge-proses'}">${t.status || 'proses'}</span></td>
       <td>${(ROLES[currentRole] || ROLES.kasir).canFinish && !['selesai', 'diambil'].includes(t.status)
-        ? `<button class="btn btn-success" onclick="tandaiSelesai(${t.id})">Selesai</button>` : ''} <button class="btn btn-green btn-sm" onclick="kirimWa(riwayatMap[${t.id}])">📲 Nota</button></td>
+        ? `<button class="btn btn-success" onclick="tandaiSelesai(${t.id})">Selesai</button>` : ''} <button class="btn btn-green btn-sm" onclick="kirimWa(riwayatMap[${t.id}])">📲 Nota</button>${currentRole === 'director' ? ` <button class="btn btn-danger" onclick="hapusRiwayat('transaksi', ${t.id})">🗑️ Hapus</button>` : ''}</td>
     </tr>
   `).join('');
 }
@@ -1071,9 +1085,9 @@ async function ambilRiwayat() {
     f(db.from('kas').select('*').gte('tanggal', a).lte('tanggal', b)),
     f(db.from('gaji').select('*').gte('tgl_bayar', a).lte('tgl_bayar', b))]);
   const r = [], seen = new Set();
-  (t.data || []).forEach(x => r.push({ tgl: x.tgl_masuk, lapak: x.lapak_id, jenis: 'Masuk', kategori: 'Treatment', ket: (x.customer || '') + ' - ' + (x.nama_produk || ''), nominal: x.total || 0, order: (x.no_invoice ? (seen.has(x.no_invoice) ? 0 : (seen.add(x.no_invoice), 1)) : 1) }));
-  (k.data || []).forEach(x => r.push({ tgl: x.tanggal, lapak: x.lapak_id, jenis: x.jenis === 'masuk' ? 'Masuk' : 'Keluar', kategori: x.kategori || '-', ket: x.keterangan || '', nominal: x.nominal || 0 }));
-  (g.data || []).forEach(x => r.push({ tgl: x.tgl_bayar, lapak: x.lapak_id, jenis: 'Keluar', kategori: 'Gaji', ket: 'Gaji ' + x.nama + ' (' + x.periode + ')', nominal: x.total || 0 }));
+  (t.data || []).forEach(x => r.push({ id: x.id, src: 'transaksi', tgl: x.tgl_masuk, lapak: x.lapak_id, jenis: 'Masuk', kategori: 'Treatment', ket: (x.customer || '') + ' - ' + (x.nama_produk || ''), nominal: x.total || 0, order: (x.no_invoice ? (seen.has(x.no_invoice) ? 0 : (seen.add(x.no_invoice), 1)) : 1) }));
+  (k.data || []).forEach(x => r.push({ id: x.id, src: 'kas', tgl: x.tanggal, lapak: x.lapak_id, jenis: x.jenis === 'masuk' ? 'Masuk' : 'Keluar', kategori: x.kategori || '-', ket: x.keterangan || '', nominal: x.nominal || 0 }));
+  (g.data || []).forEach(x => r.push({ id: x.id, src: 'gaji', tgl: x.tgl_bayar, lapak: x.lapak_id, jenis: 'Keluar', kategori: 'Gaji', ket: 'Gaji ' + x.nama + ' (' + x.periode + ')', nominal: x.total || 0 }));
   return r.sort((p, q) => p.tgl < q.tgl ? 1 : -1);
 }
 const jml = (r, j) => r.filter(x => x.jenis === j).reduce((s, x) => s + x.nominal, 0);
@@ -1138,8 +1152,8 @@ async function hapusKategori(id) {
 async function loadKas() {
   refreshRangeText();
   const r = await ambilRiwayat();
-  $('tblKas').innerHTML = r.length ? r.map(x => `<tr><td>${x.tgl}</td><td>${ln(x.lapak)}</td><td><span class="badge ${x.jenis === 'Masuk' ? 'badge-selesai' : 'badge-proses'}">${x.jenis}</span></td><td>${x.kategori}</td><td>${x.ket}</td><td>${rp(x.nominal)}</td></tr>`).join('')
-    : '<tr><td colspan="6" class="empty">Tidak ada transaksi pada periode ini</td></tr>';
+  $('tblKas').innerHTML = r.length ? r.map(x => `<tr><td>${x.tgl}</td><td>${ln(x.lapak)}</td><td><span class="badge ${x.jenis === 'Masuk' ? 'badge-selesai' : 'badge-proses'}">${x.jenis}</span></td><td>${x.kategori}</td><td>${x.ket}</td><td>${rp(x.nominal)}</td><td>${currentRole === 'director' && x.id ? `<button class="btn btn-danger" onclick="hapusRiwayat('${x.src}', ${x.id})">🗑️ Hapus</button>` : ''}</td></tr>`).join('')
+    : '<tr><td colspan="7" class="empty">Tidak ada transaksi pada periode ini</td></tr>';
 }
 
 // ---- Export ----
