@@ -671,10 +671,13 @@
 const SUPABASE_URL = 'https://vaevhabasokguwwmmusk.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_3ZQTw6v2H4ebnkNPvGH3Fg_FQWh3HzG';
 
-// Login cepat Teknisi: menekan tombol "Teknisi" di halaman login langsung masuk, tanpa mengetik akun.
+// Teknisi TANPA LOGIN: menekan tombol "Teknisi" langsung masuk, tanpa email & password.
+// Wajib jalankan SQL pembatasan akses tamu di Supabase dulu. Ubah ke false untuk mematikan.
+const TEKNISI_TANPA_LOGIN = true;
+// (Opsional, cara lama) Login cepat Teknisi memakai akun: dipakai hanya jika TEKNISI_TANPA_LOGIN = false.
 // Isi email & password akun Teknisi di bawah ini. Kosongkan keduanya untuk mematikan fitur ini. Pakai password khusus yang tidak dipakai di tempat lain.
-const TEKNISI_EMAIL = 'teknisi@shoepercling.com';
-const TEKNISI_PASSWORD = 'password-akun-teknisi';
+const TEKNISI_EMAIL = '';
+const TEKNISI_PASSWORD = '';
 
 // ============ INIT ============
 const { createClient } = supabase;
@@ -698,10 +701,18 @@ function pilihRole(role) {
   selectedRole = role;
   document.querySelectorAll('.role-btn').forEach(b => b.classList.toggle('active', b.dataset.role === role));
   document.getElementById('roleHint').textContent = ROLES[role].hint;
-  if (role === 'teknisi' && TEKNISI_EMAIL && TEKNISI_PASSWORD) masukTeknisiCepat();
+  if (role === 'teknisi' && TEKNISI_TANPA_LOGIN) masukTeknisiTanpaLogin();
+  else if (role === 'teknisi' && TEKNISI_EMAIL && TEKNISI_PASSWORD) masukTeknisiCepat();
 }
 
 // ============ AUTH ============
+async function masukTeknisiTanpaLogin() {
+  selectedRole = 'teknisi';
+  await db.auth.signOut();
+  try { localStorage.setItem('sc_teknisi', '1'); } catch (e) {}
+  currentUser = { email: 'Teknisi (tanpa login)' }; currentRole = 'teknisi'; currentLapak = null;
+  showApp();
+}
 function masukTeknisiCepat() {
   selectedRole = 'teknisi';
   document.getElementById('loginEmail').value = TEKNISI_EMAIL;
@@ -747,6 +758,7 @@ async function doLogin() {
     return;
   }
 
+  try { localStorage.removeItem('sc_teknisi'); } catch (e) {}
   currentUser = data.user;
   currentRole = ak.role;
   currentLapak = ak.lapak_id || null;
@@ -754,6 +766,7 @@ async function doLogin() {
 }
 
 async function doLogout() {
+  try { localStorage.removeItem('sc_teknisi'); } catch (e) {}
   await db.auth.signOut();
   currentUser = null;
   currentRole = null;
@@ -768,7 +781,11 @@ async function doLogout() {
 
 async function checkSession() {
   const { data } = await db.auth.getSession();
-  if (!data.session) return;
+  if (!data.session) {
+    let t = null; try { t = localStorage.getItem('sc_teknisi'); } catch (e) {}
+    if (t === '1' && TEKNISI_TANPA_LOGIN) masukTeknisiTanpaLogin();
+    return;
+  }
   const u = data.session.user;
   const { data: ak } = await db.from('akun').select('role,lapak_id').eq('email', (u.email || '').toLowerCase()).maybeSingle();
   if (!ak || !ROLES[ak.role]) { await db.auth.signOut(); return; }
