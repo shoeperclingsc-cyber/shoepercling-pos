@@ -680,9 +680,9 @@ let layananList = [];
 
 // ============ ROLE ============
 const ROLES = {
-  director: { label: 'Director', tabs: ['laporan', 'saya', 'layanan', 'riwayat', 'transaksi', 'gaji', 'kategori', 'aktivitas', 'backup', 'lapak', 'akun'], canFinish: true,  hint: 'Akses penuh: laporan, transaksi, gaji, backup, akun.' },
-  admin:    { label: 'Admin',    tabs: ['riwayat', 'saya', 'transaksi', 'aktivitas'], canFinish: true,  hint: 'Lihat riwayat treatment, riwayat keuangan, dan aktivitas.' },
-  kasir:    { label: 'Kasir',    tabs: ['kasir', 'riwayat'],            canFinish: false, hint: 'Input treatment baru dan lihat riwayat.' },
+  director: { label: 'Director', tabs: ['laporan', 'antrian', 'saya', 'layanan', 'riwayat', 'transaksi', 'gaji', 'kategori', 'aktivitas', 'backup', 'lapak', 'akun'], canFinish: true,  hint: 'Akses penuh: laporan, transaksi, gaji, backup, akun.' },
+  admin:    { label: 'Admin',    tabs: ['antrian', 'riwayat', 'saya', 'transaksi', 'aktivitas'], canFinish: true,  hint: 'Lihat riwayat treatment, riwayat keuangan, dan aktivitas.' },
+  kasir:    { label: 'Kasir',    tabs: ['kasir', 'antrian', 'riwayat'],   canFinish: false, hint: 'Input treatment baru, ubah status pengerjaan, dan lihat riwayat.' },
   teknisi:  { label: 'Teknisi',  tabs: ['antrian', 'saya'],              canFinish: true,  hint: 'Kerjakan antrian cucian dan ubah status pengerjaan.' }
 };
 const ALL_TABS = ['laporan','kasir','layanan','riwayat','transaksi','gaji','kategori','aktivitas','backup','lapak','akun','antrian','saya'];
