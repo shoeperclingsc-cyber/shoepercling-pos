@@ -12,6 +12,7 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -1309,11 +1310,28 @@ async function dataLaporan() {
 
 // ---- Export ----
 async function exportExcel() {
-  const { r, judul, total } = await dataLaporan(), [a, b, p] = rentang();
-  const rows = r.map(x => ({ Tanggal: x.tgl, Lapak: ln(x.lapak), Jenis: x.jenis, Kategori: x.kategori, Keterangan: x.ket, Nominal: x.nominal }));
-  rows.push({}, ...total.map(([n, v]) => ({ Keterangan: n, Nominal: v })));
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows, { header: ['Tanggal', 'Lapak', 'Jenis', 'Kategori', 'Keterangan', 'Nominal'] }), judul);
-  XLSX.writeFile(wb, `${judul.replace(/ /g, '_')}_${NAMA_PERIODE[p]}_${a}_${b}.xlsx`); logAct('Export Excel ' + NAMA_PERIODE[p]);
+  if (!window.ExcelJS) { alert('Komponen Excel belum termuat. Cek internet lalu refresh.'); return; }
+  const { r, judul, total } = await dataLaporan(), [a, b, p] = rentang(), lf = $('lapFilter').value || currentLapak;
+  const tgl = s => s ? s.split('-').reverse().join('/') : '-';
+  const bersih = t => String(t || '').replace(/⚡/g, '(Prioritas)');
+  const navy = 'FF273E8C', isi = c => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: c } });
+  const tipis = { style: 'thin', color: { argb: 'FFCBD5E1' } }, kotak = { top: tipis, left: tipis, bottom: tipis, right: tipis };
+  const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Laporan', { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }, views: [{ showGridLines: false }] });
+  ws.columns = [6, 14, 14, 10, 16, 46, 18].map(width => ({ width }));
+  [['ShoeperCling.SC', 18, navy], ['LAPORAN ' + judul.replace(/^Laporan /i, '').toUpperCase(), 13, 'FF1E293B'], ['Periode: ' + tgl(a) + ' - ' + tgl(b) + '   |   ' + (lf ? ln(lf) : 'Semua Lapak'), 10, 'FF64748B']]
+    .forEach(([teks, size, argb], i) => { ws.mergeCells(i + 1, 1, i + 1, 7); const c = ws.getCell(i + 1, 1); c.value = teks; c.font = { size, bold: i < 2, color: { argb } }; c.alignment = { horizontal: 'center', vertical: 'middle' }; ws.getRow(i + 1).height = size + 12; });
+  const baris = (nilai, gaya) => { const row = ws.addRow(nilai); row.eachCell({ includeEmpty: true }, (c, n) => { c.border = kotak; c.alignment = { vertical: 'middle', wrapText: true, horizontal: n <= 2 ? 'center' : n === 7 ? 'right' : 'left' }; if (n === 7) c.numFmt = '"Rp" #,##0'; gaya(c, n); }); return row; };
+  ws.addRow([]);
+  baris(['No', 'Tanggal', 'Lapak', 'Jenis', 'Kategori', 'Keterangan', 'Nominal'], c => { c.fill = isi(navy); c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.alignment = { horizontal: 'center', vertical: 'middle' }; }).height = 22;
+  r.forEach((x, i) => baris([i + 1, tgl(x.tgl), ln(x.lapak), x.jenis, x.kategori, bersih(x.ket), Number(x.nominal) || 0], c => { if (i % 2) c.fill = isi('FFF8FAFC'); }).height = 20);
+  const masuk = total.filter(([n]) => n === 'Total Masuk');
+  (masuk.length ? masuk : total).forEach(([n, v]) => {
+    const row = baris([n.toUpperCase(), '', '', '', '', '', v], c => { c.fill = isi('FFE8EDFA'); c.font = { bold: true, color: { argb: navy } }; });
+    ws.mergeCells(row.number, 1, row.number, 6); row.getCell(1).alignment = { horizontal: 'right', vertical: 'middle' }; row.height = 22;
+  });
+  const url = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  const el = document.createElement('a'); el.href = url; el.download = `${judul.replace(/ /g, '_')}_${NAMA_PERIODE[p]}_${a}_${b}.xlsx`; el.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000); logAct('Export Excel ' + NAMA_PERIODE[p]);
 }
 async function exportPDF() {
   const { r, judul, total } = await dataLaporan(), [a, b, p] = rentang(), { jsPDF } = window.jspdf, d = new jsPDF();
