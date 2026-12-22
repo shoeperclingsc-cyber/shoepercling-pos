@@ -434,6 +434,18 @@
     <span id="lapRange" style="font-size:11px;color:#64748b"></span>
   </div>
 
+  <!-- INPUT PENGELUARAN MANUAL -->
+  <div class="card" id="boxKeluarManual" style="display:none">
+    <div class="ctitle">🧾 Input Pengeluaran Manual</div>
+    <div class="form-group"><label>Keterangan</label><input type="text" id="pmKet" placeholder="Contoh: Beli sabun"></div>
+    <div class="form-group"><label>Nominal (Rp)</label><input type="number" id="pmNominal" min="1" inputmode="numeric" placeholder="25000"></div>
+    <div class="form-group"><label>Kategori</label><input type="text" id="pmKategori" list="pmDaftar" placeholder="Operasional"><datalist id="pmDaftar"></datalist></div>
+    <div class="form-group"><label>Tanggal</label><input type="date" id="pmTgl"></div>
+    <div class="form-group" id="pmLapakWrap"><label>Lapak</label><select id="pmLapak"></select></div>
+    <div id="pmAlert"></div>
+    <button type="button" class="btn btn-primary" id="pmBtn" onclick="simpanPengeluaran()">Simpan Pengeluaran</button>
+  </div>
+
   <!-- TAB LAPORAN (BERANDA) -->
   <div id="tab-laporan" class="panel hidden">
     <div class="stats4">
@@ -694,6 +706,33 @@ const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 let currentUser = null;
 let layananList = [];
 
+// ============ PENGELUARAN MANUAL ============
+async function tampilFormKeluar(tab) {
+  const boleh = (currentRole === 'director' || currentRole === 'admin') && tab === ROLES[currentRole].tabs[0];
+  $('boxKeluarManual').style.display = boleh ? '' : 'none';
+  if (!boleh) return;
+  if (!$('pmTgl').value) $('pmTgl').value = fd(new Date());
+  $('pmLapakWrap').style.display = currentLapak ? 'none' : '';
+  const [l, k] = await Promise.all([db.from('lapak').select('id,nama').order('nama'), db.from('kategori').select('nama').eq('jenis', 'keluar').order('nama')]);
+  const pilih = $('pmLapak').value;
+  $('pmLapak').replaceChildren(new Option('Tanpa lapak (umum)', ''), ...(l.data || []).map(x => new Option(x.nama, x.id)));
+  $('pmLapak').value = pilih;
+  $('pmDaftar').replaceChildren(...(k.data || []).map(x => new Option(x.nama)));
+}
+async function simpanPengeluaran() {
+  const ket = $('pmKet').value.trim(), nominal = parseInt($('pmNominal').value, 10), tanggal = $('pmTgl').value;
+  if (!ket || !(nominal > 0) || !tanggal) { note('pmAlert', 'Isi keterangan, nominal, dan tanggal dulu', false); return; }
+  $('pmBtn').disabled = true;
+  const { error } = await db.from('kas').insert({ jenis: 'keluar', keterangan: ket, nominal, tanggal,
+    kategori: $('pmKategori').value.trim() || 'Operasional', lapak_id: currentLapak || parseInt($('pmLapak').value) || null });
+  $('pmBtn').disabled = false;
+  if (error) { note('pmAlert', 'Gagal: ' + error.message, false); return; }
+  logAct('Pengeluaran manual: ' + ket + ' Rp ' + nominal);
+  $('pmKet').value = ''; $('pmNominal').value = ''; $('pmKategori').value = '';
+  note('pmAlert', 'Pengeluaran tersimpan', true);
+  refreshLive();
+}
+
 // ============ ROLE ============
 const ROLES = {
   director: { label: 'Director', tabs: ['laporan', 'antrian', 'saya', 'layanan', 'riwayat', 'transaksi', 'gaji', 'kategori', 'aktivitas', 'backup', 'lapak', 'akun'], canFinish: true,  hint: 'Akses penuh: laporan, transaksi, gaji, backup, akun.' },
@@ -850,6 +889,7 @@ function switchTab(name, btn) {
   if (name === 'layanan') loadLayanan();
   document.getElementById('periodBar').style.display = (name === 'laporan' || name === 'transaksi') ? 'flex' : 'none';
   tabAktif = name;
+  tampilFormKeluar(name);
   document.querySelector('.tabs').classList.remove('open'); $('scrim').classList.remove('open');
   $('statsKasir').style.display = (name === 'kasir' || name === 'riwayat') ? '' : 'none';
   if (name === 'laporan') loadLaporan();
