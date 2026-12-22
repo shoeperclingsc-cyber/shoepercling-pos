@@ -485,6 +485,9 @@
   <!-- TAB TRANSAKSI -->
   <div id="tab-transaksi" class="panel hidden">
     <h2>Riwayat Pemasukan &amp; Pengeluaran</h2>
+    <div id="ringkasRiwayat" class="card" style="margin-bottom:12px"></div>
+    <div class="form-group" style="margin-bottom:12px"><label>Tampilkan &amp; unduh</label>
+      <select id="rwJenis" onchange="loadKas()"><option value="semua">Semua (keseluruhan)</option><option value="masuk">Pemasukan</option><option value="fee">Fee Karyawan</option><option value="manual">Pengeluaran Manual</option><option value="gaji">Gaji</option></select></div>
     <div class="row">
       <button class="btn btn-green btn-sm" onclick="exportExcel()">⬇️ Excel</button>
       <button class="btn btn-red btn-sm" onclick="exportPDF()">⬇️ PDF</button>
@@ -589,6 +592,7 @@
     <div class="tbl-wrap"><table><thead><tr><th>Email</th><th>Nama</th><th>Role</th><th>Lapak</th><th>Aksi</th></tr></thead><tbody id="tblAkun"></tbody></table></div>
     <h2 style="margin-top:26px">Daftar Nama Teknisi</h2>
     <p style="font-size:13px;color:#64748b;margin-bottom:14px">Dipakai saat Teknisi menekan Cleaning/QC/Selesai: mereka memilih nama dari daftar ini, jadi satu akun login boleh dipakai bergantian.</p>
+    <p style="font-size:13px;color:#64748b;margin-bottom:10px">Owner yang ikut mencuci: beri akhiran <b>(CSO)</b>, mis. <b>Gempar (CSO)</b>, supaya fee-nya Rp 0.</p>
     <div id="tekAlert"></div>
     <div class="row"><input type="text" id="tekNama" placeholder="Nama teknisi, mis. Budi"><button class="btn btn-primary btn-sm" onclick="tambahTeknisi()">➕ Tambah</button></div>
     <div class="tbl-wrap"><table><thead><tr><th>Nama</th><th>Aksi</th></tr></thead><tbody id="tblTek"></tbody></table></div>
@@ -1264,28 +1268,47 @@ async function hapusKategori(id) {
 }
 async function loadKas() {
   refreshRangeText();
-  const r = await ambilRiwayat();
+  const { semua, r } = await dataLaporan();
+  $('ringkasRiwayat').innerHTML = ringkasan(semua).map(([n, v]) => `<div style="display:flex;justify-content:space-between;padding:4px 0"><span>${n}</span><b>${rp(v)}</b></div>`).join('');
   $('tblKas').innerHTML = r.length ? r.map(x => `<tr><td>${x.tgl}</td><td>${ln(x.lapak)}</td><td><span class="badge ${x.jenis === 'Masuk' ? 'badge-selesai' : 'badge-proses'}">${x.jenis}</span></td><td>${x.kategori}</td><td>${x.ket}</td><td>${rp(x.nominal)}</td><td>${currentRole === 'director' && x.id ? `<button class="btn btn-danger" onclick="hapusRiwayat('${x.src}', ${x.id})">🗑️ Hapus</button>` : ''}</td></tr>`).join('')
     : '<tr><td colspan="7" class="empty">Tidak ada transaksi pada periode ini</td></tr>';
 }
 
+// ---- Filter & total riwayat ----
+const JENIS_LAPORAN = {
+  semua: ['Keseluruhan', () => true],
+  masuk: ['Pemasukan', x => x.jenis === 'Masuk'],
+  fee: ['Fee Karyawan', x => !x.src && x.kategori === 'Fee Teknisi'],
+  manual: ['Pengeluaran Manual', x => x.src === 'kas' && x.jenis === 'Keluar'],
+  gaji: ['Gaji', x => x.src === 'gaji']
+};
+function ringkasan(r) {
+  const tot = k => r.filter(JENIS_LAPORAN[k][1]).reduce((s, x) => s + x.nominal, 0);
+  const m = tot('masuk'), keluar = jml(r, 'Keluar');
+  return [['Total Masuk', m], ['Fee Karyawan', tot('fee')], ['Pengeluaran Manual', tot('manual')], ['Gaji', tot('gaji')], ['Total Keluar', keluar], ['Laba Bersih', m - keluar]];
+}
+async function dataLaporan() {
+  const semua = await ambilRiwayat(), k = $('rwJenis').value, [judul, cocok] = JENIS_LAPORAN[k], r = semua.filter(cocok);
+  const total = k === 'semua' ? ringkasan(semua) : [['Total ' + judul, r.reduce((s, x) => s + x.nominal, 0)]];
+  return { semua, r, judul, total };
+}
+
 // ---- Export ----
 async function exportExcel() {
-  const r = await ambilRiwayat(), [a, b, p] = rentang();
+  const { r, judul, total } = await dataLaporan(), [a, b, p] = rentang();
   const rows = r.map(x => ({ Tanggal: x.tgl, Lapak: ln(x.lapak), Jenis: x.jenis, Kategori: x.kategori, Keterangan: x.ket, Nominal: x.nominal }));
-  rows.push({}, { Keterangan: 'Total Masuk', Nominal: jml(r, 'Masuk') }, { Keterangan: 'Total Keluar', Nominal: jml(r, 'Keluar') }, { Keterangan: 'Laba Bersih', Nominal: jml(r, 'Masuk') - jml(r, 'Keluar') });
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Riwayat');
-  XLSX.writeFile(wb, `Riwayat_${NAMA_PERIODE[p]}_${a}_${b}.xlsx`); logAct('Export Excel ' + NAMA_PERIODE[p]);
+  rows.push({}, ...total.map(([n, v]) => ({ Keterangan: n, Nominal: v })));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows, { header: ['Tanggal', 'Lapak', 'Jenis', 'Kategori', 'Keterangan', 'Nominal'] }), judul);
+  XLSX.writeFile(wb, `${judul.replace(/ /g, '_')}_${NAMA_PERIODE[p]}_${a}_${b}.xlsx`); logAct('Export Excel ' + NAMA_PERIODE[p]);
 }
 async function exportPDF() {
-  const r = await ambilRiwayat(), [a, b, p] = rentang(), { jsPDF } = window.jspdf, d = new jsPDF();
-  d.setFontSize(14); d.text('ShoeperCling.SC - Riwayat Pemasukan & Pengeluaran', 14, 16);
+  const { r, judul, total } = await dataLaporan(), [a, b, p] = rentang(), { jsPDF } = window.jspdf, d = new jsPDF();
+  d.setFontSize(14); d.text('ShoeperCling.SC - Laporan ' + judul, 14, 16);
   d.setFontSize(10); d.text('Laporan ' + NAMA_PERIODE[p] + ': ' + a + ' s/d ' + b + ' | ' + (($('lapFilter').value || currentLapak) ? ln($('lapFilter').value || currentLapak) : 'Semua Lapak'), 14, 23);
-  const m = jml(r, 'Masuk'), k = jml(r, 'Keluar');
   d.autoTable({ startY: 28, head: [['Tanggal', 'Lapak', 'Jenis', 'Kategori', 'Keterangan', 'Nominal']], body: r.map(x => [x.tgl, ln(x.lapak), x.jenis, x.kategori, x.ket, rp(x.nominal)]),
-    foot: [['', '', '', '', 'Total Masuk', rp(m)], ['', '', '', '', 'Total Keluar', rp(k)], ['', '', '', '', 'Laba Bersih', rp(m - k)]],
+    foot: total.map(([n, v]) => ['', '', '', '', n, rp(v)]), showFoot: 'lastPage',
     headStyles: { fillColor: [14, 165, 233] }, footStyles: { fillColor: [224, 242, 254], textColor: 20 }, styles: { fontSize: 9 } });
-  d.save(`Riwayat_${NAMA_PERIODE[p]}_${a}_${b}.pdf`); logAct('Export PDF ' + NAMA_PERIODE[p]);
+  d.save(`${judul.replace(/ /g, '_')}_${NAMA_PERIODE[p]}_${a}_${b}.pdf`); logAct('Export PDF ' + NAMA_PERIODE[p]);
 }
 
 // ---- Gaji & slip ----
@@ -1478,7 +1501,8 @@ async function ambilFee(a, b) {
   return (data || []).filter(x => sudahMulai(x)).map(x => ({ ...x, tgl: tglKerja(x), fee: feeBaris(x) })).filter(x => x.fee > 0 && x.tgl && (!a || (x.tgl >= a && x.tgl <= b)));
 }
 const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const feeLayanan = x => { const l = layananList.find(l => l.id === x.produk_id) || {}; return (l.fee || 0) + (x.prioritas ? (l.fee_prioritas || 0) : 0); };
+const isOwner = n => /\(cso\)\s*$/i.test(n || '');
+const feeLayanan = x => { if (isOwner(x.teknisi)) return 0; const l = layananList.find(l => l.id === x.produk_id) || {}; return (l.fee || 0) + (x.prioritas ? (l.fee_prioritas || 0) : 0); };
 const sudahMulai = x => stNorm(x.status) !== 'antri' && !!x.teknisi;
 const feeBaris = x => feeLayanan(x) * (x.jumlah || 1);
 const tglKerja = x => x.tgl_mulai || x.tgl_selesai || '';
@@ -1599,7 +1623,7 @@ async function hitungDariAntrian() {
   const { data } = await db.from('transaksi').select('jumlah,produk_id,prioritas,status,teknisi,tgl_selesai,tgl_mulai').eq('teknisi', em);
   const ok = (data || []).filter(x => { const d = tglKerja(x); return sudahMulai(x) && d >= a && d <= b; });
   const n = ok.reduce((s, x) => s + (x.jumlah || 1), 0), feeTot = ok.reduce((s, x) => s + feeBaris(x), 0);
-  const tanpaFee = ok.filter(x => !feeLayanan(x)).length;
+  const tanpaFee = ok.filter(x => !isOwner(x.teknisi) && !feeLayanan(x)).length;
   const opt = $('gTeknisi').options[$('gTeknisi').selectedIndex];
   $('gNama').value = opt.dataset.nama || em; $('gJml').value = n; $('gFee').value = n ? Math.round(feeTot / n) : 0; feeAuto = feeTot; hitungGaji();
   note('gajiAlert', 'Terisi otomatis: ' + n + ' sepatu dikerjakan pada ' + per + ', total fee ' + rp(feeTot) + '.' + (tanpaFee ? ' ⚠️ ' + tanpaFee + ' pesanan memakai layanan yang fee-nya belum diisi (cek Daftar Layanan).' : ''), !tanpaFee);
