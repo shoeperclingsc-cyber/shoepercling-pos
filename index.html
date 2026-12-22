@@ -342,6 +342,7 @@
   body:not(.login-mode) header h1, body:not(.login-mode) header p, body:not(.login-mode) header .user { color: #fff; }
   .header-logo { border: 1px solid rgba(255,255,255,.35); }
   body, body *:not(svg):not(svg *) { font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important; }
+  @media (max-width: 800px) { .tabs .brand-s { padding-top: 52px; } }
 </style>
 </head>
 <body>
@@ -410,6 +411,7 @@
     <div class="grp-l">Operasional &amp; Kas</div>
     <button class="tab" id="tabBtn-kasir" onclick="switchTab('kasir', this)"><span class="ic">👟</span>Input Order</button>
     <button class="tab" id="tabBtn-transaksi" onclick="switchTab('transaksi', this)"><span class="ic">💰</span>Riwayat Keuangan</button>
+    <button class="tab" id="tabBtn-pengeluaran" onclick="switchTab('pengeluaran', this)"><span class="ic">🧾</span>Input Pengeluaran</button>
     <button class="tab" id="tabBtn-gaji" onclick="switchTab('gaji', this)"><span class="ic">👥</span>Input Gaji</button>
     <button class="tab" id="tabBtn-riwayat" onclick="switchTab('riwayat', this)"><span class="ic">🧾</span>Riwayat Treatment</button>
     <button class="tab" id="tabBtn-antrian" onclick="switchTab('antrian', this)"><span class="ic">🧼</span>Antrian Cucian</button>
@@ -435,7 +437,8 @@
   </div>
 
   <!-- INPUT PENGELUARAN MANUAL -->
-  <div class="card" id="boxKeluarManual" style="display:none">
+  <div id="tab-pengeluaran" class="panel hidden">
+  <div class="card">
     <div class="ctitle">🧾 Input Pengeluaran Manual</div>
     <div class="form-group"><label>Keterangan</label><input type="text" id="pmKet" placeholder="Contoh: Beli sabun"></div>
     <div class="form-group"><label>Nominal (Rp)</label><input type="number" id="pmNominal" min="1" inputmode="numeric" placeholder="25000"></div>
@@ -444,6 +447,7 @@
     <div class="form-group" id="pmLapakWrap"><label>Lapak</label><select id="pmLapak"></select></div>
     <div id="pmAlert"></div>
     <button type="button" class="btn btn-primary" id="pmBtn" onclick="simpanPengeluaran()">Simpan Pengeluaran</button>
+  </div>
   </div>
 
   <!-- TAB LAPORAN (BERANDA) -->
@@ -707,10 +711,7 @@ let currentUser = null;
 let layananList = [];
 
 // ============ PENGELUARAN MANUAL ============
-async function tampilFormKeluar(tab) {
-  const boleh = (currentRole === 'director' || currentRole === 'admin') && tab === ROLES[currentRole].tabs[0];
-  $('boxKeluarManual').style.display = boleh ? '' : 'none';
-  if (!boleh) return;
+async function siapkanFormKeluar() {
   if (!$('pmTgl').value) $('pmTgl').value = fd(new Date());
   $('pmLapakWrap').style.display = currentLapak ? 'none' : '';
   const [l, k] = await Promise.all([db.from('lapak').select('id,nama').order('nama'), db.from('kategori').select('nama').eq('jenis', 'keluar').order('nama')]);
@@ -735,12 +736,12 @@ async function simpanPengeluaran() {
 
 // ============ ROLE ============
 const ROLES = {
-  director: { label: 'Director', tabs: ['laporan', 'antrian', 'saya', 'layanan', 'riwayat', 'transaksi', 'gaji', 'kategori', 'aktivitas', 'backup', 'lapak', 'akun'], canFinish: true,  hint: 'Akses penuh: laporan, transaksi, gaji, backup, akun.' },
-  admin:    { label: 'Admin',    tabs: ['antrian', 'riwayat', 'saya', 'transaksi', 'aktivitas'], canFinish: true,  hint: 'Lihat riwayat treatment, riwayat keuangan, dan aktivitas.' },
+  director: { label: 'Director', tabs: ['laporan', 'antrian', 'saya', 'layanan', 'riwayat', 'transaksi', 'pengeluaran', 'gaji', 'kategori', 'aktivitas', 'backup', 'lapak', 'akun'], canFinish: true,  hint: 'Akses penuh: laporan, transaksi, gaji, backup, akun.' },
+  admin:    { label: 'Admin',    tabs: ['antrian', 'riwayat', 'saya', 'transaksi', 'pengeluaran', 'aktivitas'], canFinish: true,  hint: 'Lihat riwayat treatment, riwayat keuangan, dan aktivitas.' },
   kasir:    { label: 'Kasir',    tabs: ['kasir', 'antrian', 'riwayat'],   canFinish: false, hint: 'Input treatment baru, ubah status pengerjaan, dan lihat riwayat.' },
   teknisi:  { label: 'Teknisi',  tabs: ['antrian', 'saya'],              canFinish: true,  hint: 'Kerjakan antrian cucian dan ubah status pengerjaan.' }
 };
-const ALL_TABS = ['laporan','kasir','layanan','riwayat','transaksi','gaji','kategori','aktivitas','backup','lapak','akun','antrian','saya'];
+const ALL_TABS = ['laporan','kasir','layanan','riwayat','transaksi','gaji','kategori','aktivitas','backup','lapak','akun','antrian','saya','pengeluaran'];
 let selectedRole = 'kasir';
 let currentRole = null;
 
@@ -889,7 +890,7 @@ function switchTab(name, btn) {
   if (name === 'layanan') loadLayanan();
   document.getElementById('periodBar').style.display = (name === 'laporan' || name === 'transaksi') ? 'flex' : 'none';
   tabAktif = name;
-  tampilFormKeluar(name);
+  if (name === 'pengeluaran') siapkanFormKeluar();
   document.querySelector('.tabs').classList.remove('open'); $('scrim').classList.remove('open');
   $('statsKasir').style.display = (name === 'kasir' || name === 'riwayat') ? '' : 'none';
   if (name === 'laporan') loadLaporan();
