@@ -1341,13 +1341,17 @@ async function hapusGaji(id) {
   await db.from('gaji').delete().eq('id', id); logAct('Hapus gaji #' + id); loadGaji();
 }
 async function slipPdf(id) {
-  const g = gajiList.find(x => x.id === id); if (!g) return;
+  const g = typeof id === 'object' ? id : gajiList.find(x => x.id === id); if (!g) return;
   if (!layananList.length) await loadLayanan();
   const [y, m] = g.periode.split('-').map(Number), a = g.periode + '-01', b = fd(new Date(y, m, 0));
   const { data, error } = await db.from('transaksi').select('id,no_invoice,customer,nama_produk,jumlah,produk_id,prioritas,status,teknisi,tgl_mulai,tgl_selesai').eq('teknisi', g.nama).limit(5000);
   if (error) { alert('Gagal mengambil rincian: ' + error.message); return; }
   const rows = (data || []).filter(x => sudahMulai(x) && tglKerja(x) >= a && tglKerja(x) <= b).sort((p, q) => tglKerja(p).localeCompare(tglKerja(q)));
   const feeRinci = rows.reduce((s, x) => s + feeBaris(x), 0);
+  if (g.langsung) { // dari Rekap Teknisi: dihitung dari rincian
+    if (!rows.length) { alert('Belum ada pekerjaan ' + g.nama + ' di bulan ini'); return; }
+    g.total = feeRinci; g.jml_sepatu = rows.reduce((s, x) => s + (x.jumlah || 1), 0);
+  }
   const feeSlip = (g.total || 0) - (g.pokok || 0) - (g.bonus || 0) + (g.potongan || 0);
   if (feeRinci !== feeSlip && !confirm('Jumlah fee di rincian (' + rp(feeRinci) + ') beda dengan fee di data gaji (' + rp(feeSlip) + '). Tetap unduh?')) return;
 
@@ -1574,10 +1578,19 @@ async function loadSaya() {
     const per2 = namaSet.map(n => { const r = jadi.filter(x => x.teknisi === n); return { n, jml: sum(r, x => x.jumlah || 1), fee: sum(r, feeBaris) }; }).filter(r => r.jml);
     $('sayaRingkas').innerHTML = per2.length ? '<table><thead><tr><th>Teknisi</th><th>Sepatu dikerjakan</th><th>Total fee</th></tr></thead><tbody>' + per2.map(r => `<tr><td>${esc(r.n)}</td><td>${r.jml}</td><td>${rp(r.fee)}</td></tr>`).join('') + '</tbody></table>' : '';
   } else $('sayaRingkas').innerHTML = '';
+  if (currentRole === 'director') {
+    slipNama = (sel ? [sel] : namaSet.filter(n => jadi.some(x => x.teknisi === n)));
+    $('sayaRingkas').innerHTML += '<div style="margin:12px 0">' + slipNama.map((n, i) => `<button class="btn btn-primary" style="margin:0 8px 8px 0" onclick="slipLangsung(${i})">📄 Slip PDF ${esc(n)}</button>`).join('') + '</div>';
+  }
   $('tblSaya').innerHTML = semua.length ? semua.map(x => {
     const ok = x.st !== 'antri', f = feeLayanan(x);
     return `<tr><td>${tglID(tglKerja(x))}</td><td>${esc(x.no_invoice || '#' + x.id)}</td><td>${esc(x.nama_produk || '-')}${x.prioritas ? ' ⚡' : ''}<br><small style="color:#64748b">${esc(x.nama_sepatu || '')}</small></td><td>${x.jumlah || 1}</td><td>${esc(x.teknisi)}</td><td><span class="sb s-${x.st}">${STATUS[x.st].ic} ${STATUS[x.st].lb}</span></td><td>${ok ? rp(feeBaris(x)) + (f ? '' : ' <small style="color:#b91c1c">fee belum diisi</small>') : '-'}</td></tr>`;
   }).join('') : '<tr><td colspan="7" class="empty">Belum ada data pengerjaan di bulan ini</td></tr>';
+}
+let slipNama = [];
+function slipLangsung(i) {
+  const now = fd(new Date());
+  slipPdf({ langsung: true, nama: slipNama[i], periode: $('sayaBulan').value || now.slice(0, 7), tgl_bayar: now, pokok: 0, bonus: 0, potongan: 0 });
 }
 async function gantiTeknisi(id, nama) {
   const x = antriData.find(r => r.id === id); if (!x) return;
