@@ -343,6 +343,8 @@
   .header-logo { border: 1px solid rgba(255,255,255,.35); }
   body, body *:not(svg):not(svg *) { font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important; }
   @media (max-width: 800px) { .tabs .brand-s { padding-top: 52px; } }
+  #tab-pengeluaran .form-group { margin-bottom: 14px; }
+  #tab-pengeluaran #pmBtn { width: 100%; }
 </style>
 </head>
 <body>
@@ -442,7 +444,7 @@
     <div class="ctitle">🧾 Input Pengeluaran Manual</div>
     <div class="form-group"><label>Keterangan</label><input type="text" id="pmKet" placeholder="Contoh: Beli sabun"></div>
     <div class="form-group"><label>Nominal (Rp)</label><input type="number" id="pmNominal" min="1" inputmode="numeric" placeholder="25000"></div>
-    <div class="form-group"><label>Kategori</label><input type="text" id="pmKategori" list="pmDaftar" placeholder="Operasional"><datalist id="pmDaftar"></datalist></div>
+    <div class="form-group"><label>Kategori</label><select id="pmKategori"><option value="">Operasional</option></select></div>
     <div class="form-group"><label>Tanggal</label><input type="date" id="pmTgl"></div>
     <div class="form-group" id="pmLapakWrap"><label>Lapak</label><select id="pmLapak"></select></div>
     <div id="pmAlert"></div>
@@ -718,7 +720,12 @@ async function siapkanFormKeluar() {
   const pilih = $('pmLapak').value;
   $('pmLapak').replaceChildren(new Option('Tanpa lapak (umum)', ''), ...(l.data || []).map(x => new Option(x.nama, x.id)));
   $('pmLapak').value = pilih;
-  $('pmDaftar').replaceChildren(...(k.data || []).map(x => new Option(x.nama)));
+  if (k.error) note('pmAlert', 'Kategori gagal dimuat: ' + k.error.message, false);
+  const kat = $('pmKategori').value;
+  const nama = (k.data || []).map(x => x.nama);
+  if (!nama.includes('Operasional')) nama.unshift('Operasional');
+  $('pmKategori').replaceChildren(...nama.map(n => new Option(n, n)));
+  if (nama.includes(kat)) $('pmKategori').value = kat;
 }
 async function simpanPengeluaran() {
   const ket = $('pmKet').value.trim(), nominal = parseInt($('pmNominal').value, 10), tanggal = $('pmTgl').value;
@@ -729,7 +736,7 @@ async function simpanPengeluaran() {
   $('pmBtn').disabled = false;
   if (error) { note('pmAlert', 'Gagal: ' + error.message, false); return; }
   logAct('Pengeluaran manual: ' + ket + ' Rp ' + nominal);
-  $('pmKet').value = ''; $('pmNominal').value = ''; $('pmKategori').value = '';
+  $('pmKet').value = ''; $('pmNominal').value = ''; $('pmKategori').selectedIndex = 0;
   note('pmAlert', 'Pengeluaran tersimpan', true);
   refreshLive();
 }
