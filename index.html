@@ -433,9 +433,10 @@
   <div id="periodBar" class="row" style="margin-bottom:14px">
     <select id="lapFilter" onchange="refreshPeriode()"><option value="">Semua Lapak</option></select>
     <div class="seg" id="seg"><button data-p="minggu" onclick="setPeriode('minggu')">Mingguan</button><button data-p="bulan" class="on" onclick="setPeriode('bulan')">Bulanan</button><button data-p="tahun" onclick="setPeriode('tahun')">Tahunan</button></div>
-    <select id="lapPeriode" style="display:none"><option value="minggu">Mingguan</option><option value="bulan" selected>Bulanan</option><option value="tahun">Tahunan</option></select>
+    <select id="lapPeriode" style="display:none"><option value="minggu">Mingguan</option><option value="bulan" selected>Bulanan</option><option value="tahun">Tahunan</option><option value="kustom">Kustom</option></select>
     <div class="seg"><button onclick="geser(-1)">‹</button><input type="date" id="lapTgl" onchange="refreshPeriode()" style="border:0;font-size:11px;padding:0 6px"><button onclick="geser(1)">›</button></div>
     <span id="lapRange" style="font-size:11px;color:#64748b"></span>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px">Dari <input type="date" id="perDari" style="width:auto" onchange="pakaiKustom()"> sampai <input type="date" id="perSampai" style="width:auto" onchange="pakaiKustom()"></div>
   </div>
 
   <!-- INPUT PENGELUARAN MANUAL -->
@@ -1142,7 +1143,7 @@ async function tandaiSelesai(id) {
 const fd = d => { const z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); };
 const rp = n => 'Rp ' + formatRp(n);
 const $ = id => document.getElementById(id);
-const NAMA_PERIODE = { minggu: 'Mingguan', bulan: 'Bulanan', tahun: 'Tahunan' };
+const NAMA_PERIODE = { minggu: 'Mingguan', bulan: 'Bulanan', tahun: 'Tahunan', kustom: 'Periode' };
 let kategoriList = [], gajiList = [], lapakList = [], currentLapak = null;
 const ln = id => (lapakList.find(l => String(l.id) === String(id)) || {}).nama || 'Tanpa lapak';
 const fl = q => currentLapak ? q.eq('lapak_id', currentLapak) : q;
@@ -1182,6 +1183,7 @@ function note(id, msg, ok) {
 function rentang() {
   const t = new Date(($('lapTgl').value || fd(new Date())) + 'T00:00:00');
   const p = $('lapPeriode').value; let a, b;
+  if (p === 'kustom') return [$('perDari').value, $('perSampai').value, p];
   if (p === 'minggu') { a = new Date(t); a.setDate(t.getDate() - (t.getDay() + 6) % 7); b = new Date(a); b.setDate(a.getDate() + 6); }
   else if (p === 'bulan') { a = new Date(t.getFullYear(), t.getMonth(), 1); b = new Date(t.getFullYear(), t.getMonth() + 1, 0); }
   else { a = new Date(t.getFullYear(), 0, 1); b = new Date(t.getFullYear(), 11, 31); }
@@ -1242,7 +1244,13 @@ function setPeriode(v) {
   $('lapPeriode').value = v;
   document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('on', b.dataset.p === v)); refreshPeriode();
 }
+function pakaiKustom() {
+  const a = $('perDari').value, b = $('perSampai').value; if (!a || !b) return;
+  if (a > b) { alert('Tanggal "Dari" tidak boleh setelah "sampai"'); return; }
+  setPeriode('kustom');
+}
 function geser(n) {
+  if ($('lapPeriode').value === 'kustom') return;
   const t = new Date(($('lapTgl').value || fd(new Date())) + 'T00:00:00'), p = $('lapPeriode').value;
   if (p === 'minggu') t.setDate(t.getDate() + 7 * n); else if (p === 'bulan') t.setMonth(t.getMonth() + n); else t.setFullYear(t.getFullYear() + n);
   $('lapTgl').value = fd(t); refreshPeriode();
@@ -1343,13 +1351,13 @@ async function hapusGaji(id) {
 async function slipPdf(id) {
   const g = typeof id === 'object' ? id : gajiList.find(x => x.id === id); if (!g) return;
   if (!layananList.length) await loadLayanan();
-  const [y, m] = g.periode.split('-').map(Number), a = g.periode + '-01', b = fd(new Date(y, m, 0));
+  const [y, m] = g.periode.split('-').map(Number), a = g.dari || g.periode + '-01', b = g.sampai || fd(new Date(y, m, 0));
   const { data, error } = await db.from('transaksi').select('id,no_invoice,customer,nama_produk,jumlah,produk_id,prioritas,status,teknisi,tgl_mulai,tgl_selesai').eq('teknisi', g.nama).limit(5000);
   if (error) { alert('Gagal mengambil rincian: ' + error.message); return; }
   const rows = (data || []).filter(x => sudahMulai(x) && tglKerja(x) >= a && tglKerja(x) <= b).sort((p, q) => tglKerja(p).localeCompare(tglKerja(q)));
   const feeRinci = rows.reduce((s, x) => s + feeBaris(x), 0);
   if (g.langsung) { // dari Rekap Teknisi: dihitung dari rincian
-    if (!rows.length) { alert('Belum ada pekerjaan ' + g.nama + ' di bulan ini'); return; }
+    if (!rows.length) { alert('Belum ada pekerjaan ' + g.nama + ' di tanggal itu'); return; }
     g.total = feeRinci; g.jml_sepatu = rows.reduce((s, x) => s + (x.jumlah || 1), 0);
   }
   const feeSlip = (g.total || 0) - (g.pokok || 0) - (g.bonus || 0) + (g.potongan || 0);
@@ -1579,18 +1587,21 @@ async function loadSaya() {
     $('sayaRingkas').innerHTML = per2.length ? '<table><thead><tr><th>Teknisi</th><th>Sepatu dikerjakan</th><th>Total fee</th></tr></thead><tbody>' + per2.map(r => `<tr><td>${esc(r.n)}</td><td>${r.jml}</td><td>${rp(r.fee)}</td></tr>`).join('') + '</tbody></table>' : '';
   } else $('sayaRingkas').innerHTML = '';
   if (currentRole === 'director') {
-    slipNama = (sel ? [sel] : namaSet.filter(n => jadi.some(x => x.teknisi === n)));
-    $('sayaRingkas').innerHTML += '<div style="margin:12px 0">' + slipNama.map((n, i) => `<button class="btn btn-primary" style="margin:0 8px 8px 0" onclick="slipLangsung(${i})">📄 Slip PDF ${esc(n)}</button>`).join('') + '</div>';
+    slipNama = sel ? [sel] : namaSet;
+    slipDari = slipDari || hari.slice(0, 8) + '01'; slipSampai = slipSampai || hari;
+    const tg = (lb, v, set) => `<label style="display:inline-block;margin:0 10px 10px 0">${lb}<br><input type="date" value="${v}" onchange="${set}=this.value"></label>`;
+    $('sayaRingkas').innerHTML += '<div style="margin:16px 0"><b>Slip gaji per periode</b><br>' + tg('Dari tanggal', slipDari, 'slipDari') + tg('Sampai tanggal', slipSampai, 'slipSampai') + '<br>' + slipNama.map((n, i) => `<button class="btn btn-primary" style="margin:0 8px 8px 0" onclick="slipLangsung(${i})">📄 Slip PDF ${esc(n)}</button>`).join('') + '</div>';
   }
   $('tblSaya').innerHTML = semua.length ? semua.map(x => {
     const ok = x.st !== 'antri', f = feeLayanan(x);
     return `<tr><td>${tglID(tglKerja(x))}</td><td>${esc(x.no_invoice || '#' + x.id)}</td><td>${esc(x.nama_produk || '-')}${x.prioritas ? ' ⚡' : ''}<br><small style="color:#64748b">${esc(x.nama_sepatu || '')}</small></td><td>${x.jumlah || 1}</td><td>${esc(x.teknisi)}</td><td><span class="sb s-${x.st}">${STATUS[x.st].ic} ${STATUS[x.st].lb}</span></td><td>${ok ? rp(feeBaris(x)) + (f ? '' : ' <small style="color:#b91c1c">fee belum diisi</small>') : '-'}</td></tr>`;
   }).join('') : '<tr><td colspan="7" class="empty">Belum ada data pengerjaan di bulan ini</td></tr>';
 }
-let slipNama = [];
+let slipNama = [], slipDari = '', slipSampai = '';
 function slipLangsung(i) {
   const now = fd(new Date());
-  slipPdf({ langsung: true, nama: slipNama[i], periode: $('sayaBulan').value || now.slice(0, 7), tgl_bayar: now, pokok: 0, bonus: 0, potongan: 0 });
+  if (!slipDari || !slipSampai || slipDari > slipSampai) { alert('Isi tanggal dengan benar: "Dari" tidak boleh setelah "Sampai"'); return; }
+  slipPdf({ langsung: true, nama: slipNama[i], dari: slipDari, sampai: slipSampai, periode: slipDari + '_sd_' + slipSampai, tgl_bayar: now, pokok: 0, bonus: 0, potongan: 0 });
 }
 async function gantiTeknisi(id, nama) {
   const x = antriData.find(r => r.id === id); if (!x) return;
