@@ -581,9 +581,10 @@
   <!-- TAB AKUN -->
   <div id="tab-akun" class="panel hidden">
     <h2>Akun &amp; Hak Akses</h2>
-    <p style="font-size:13px;color:#64748b;margin-bottom:14px">Buat akun (email + password) di Supabase → Authentication, lalu tentukan rolenya di sini berdasarkan email.</p>
+    <p style="font-size:13px;color:#64748b;margin-bottom:14px">Akun baru: isi email, password (min. 8 karakter), nama, dan role. Untuk mengubah role akun lama, kosongkan password.</p>
     <div class="row">
       <input type="email" id="aEmail" placeholder="Email akun">
+      <input type="password" id="aPass" placeholder="Password akun baru" autocomplete="new-password">
       <input type="text" id="aNama" placeholder="Nama">
       <select id="aRole"><option value="director">Director</option><option value="admin">Admin</option><option value="kasir" selected>Kasir</option><option value="teknisi">Teknisi</option></select>
       <select id="aLapak"></select>
@@ -1391,10 +1392,21 @@ async function loadAkun() {
     : '<tr><td colspan="5" class="empty">Belum ada akun</td></tr>';
 }
 async function simpanAkun() {
-  const email = $('aEmail').value.trim().toLowerCase(); if (!email) return;
-  const { error } = await db.from('akun').upsert({ email, nama: $('aNama').value.trim(), role: $('aRole').value, lapak_id: parseInt($('aLapak').value) || null }, { onConflict: 'email' });
-  if (error) { alert(error.message); return; }
-  logAct('Atur akses ' + email + ' → ' + $('aRole').value); $('aEmail').value = ''; $('aNama').value = ''; loadAkun();
+  const email = $('aEmail').value.trim().toLowerCase(), password = $('aPass').value; if (!email) return;
+  const data = { email, nama: $('aNama').value.trim(), role: $('aRole').value, lapak_id: parseInt($('aLapak').value) || null };
+  if (password) {
+    const { error } = await db.functions.invoke('buat-akun', { body: { ...data, password } });
+    if (error) {
+      let pesan = error.message;
+      try { pesan = (await error.context.json()).pesan || pesan; } catch (e) {}
+      alert('Gagal: ' + pesan); return;
+    }
+    alert('Akun ' + email + ' berhasil dibuat');
+  } else {
+    const { error } = await db.from('akun').upsert(data, { onConflict: 'email' });
+    if (error) { alert(error.message); return; }
+  }
+  logAct('Atur akses ' + email + ' → ' + data.role); $('aEmail').value = ''; $('aPass').value = ''; $('aNama').value = ''; loadAkun();
 }
 async function hapusAkun(id) {
   if (!confirm('Hapus hak akses akun ini?')) return;
