@@ -1385,6 +1385,268 @@ async function slipPdf(id) {
   d.setFontSize(9); d.setTextColor(...abu); d.text('Terima kasih atas kerja kerasnya!', 105, t + 36, { align: 'center' });
   d.save('Slip_Gaji_' + g.nama + '_' + g.periode + '.pdf'); logAct('Cetak slip gaji ' + g.nama);
 }
+
+// ---- Aktivitas ----
+async function loadAktivitas() {
+  const { data } = await db.from('aktivitas').select('*').order('id', { ascending: false }).limit(100);
+  $('tblAktivitas').innerHTML = (data || []).length ? data.map(a => `<tr><td>${new Date(a.created_at).toLocaleString('id-ID')}</td><td>${a.user_email}</td><td>${a.aksi}</td></tr>`).join('')
+    : '<tr><td colspan="3" class="empty">Belum ada aktivitas</td></tr>';
+}
+
+// ---- Backup & Restore ----
+const TABEL = ['lapak', 'produk', 'transaksi', 'kas', 'kategori', 'gaji', 'akun', 'aktivitas'];
+async function backupData() {
+  const out = {};
+  for (const t of TABEL) { const { data } = await db.from(t).select('*'); out[t] = data || []; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
+  a.download = 'backup_shoepercling_' + fd(new Date()) + '.json'; a.click(); logAct('Backup data');
+}
+async function restoreData(inp) {
+  const f = inp.files[0];
+  if (!f || !confirm('Restore akan menimpa data dengan id yang sama. Lanjut?')) { inp.value = ''; return; }
+  try {
+    const d = JSON.parse(await f.text());
+    for (const t of TABEL) if (d[t] && d[t].length) { const { error } = await db.from(t).upsert(d[t]); if (error) throw new Error(t + ': ' + error.message); }
+    alert('Restore selesai'); logAct('Restore data'); loadLayanan(); loadRiwayat();
+  } catch (e) { alert('Gagal restore: ' + e.message); }
+  inp.value = '';
+}
+
+// ---- Akun & hak akses ----
+async function loadAkun() {
+  const { data } = await db.from('akun').select('*').order('id');
+  $('tblAkun').innerHTML = (data || []).length ? data.map(a => `<tr><td>${a.email}</td><td>${a.nama || '-'}</td><td>${(ROLES[a.role] || {}).label || a.role}</td><td>${a.lapak_id ? ln(a.lapak_id) : 'Semua'}</td><td><button class="btn btn-danger" onclick="hapusAkun(${a.id})">Hapus</button></td></tr>`).join('')
+    : '<tr><td colspan="5" class="empty">Belum ada akun</td></tr>';
+}
+async function simpanAkun() {
+  const email = $('aEmail').value.trim().toLowerCase(), password = $('aPass').value; if (!email) return;
+  const data = { email, nama: $('aNama').value.trim(), role: $('aRole').value, lapak_id: parseInt($('aLapak').value) || null };
+  if (password) {
+    const { error } = await db.functions.invoke('buat-akun', { body: { ...data, password } });
+    if (error) {
+      let pesan = error.message;
+      try { pesan = (await error.context.json()).pesan || pesan; } catch (e) {}
+      alert('Gagal: ' + pesan); return;
+    }
+    alert('Akun ' + email + ' berhasil dibuat');
+  } else {
+    const { error } = await db.from('akun').upsert(data, { onConflict: 'email' });
+    if (error) { alert(error.message); return; }
+  }
+  logAct('Atur akses ' + email + ' → ' + data.role); $('aEmail').value = ''; $('aPass').value = ''; $('aNama').value = ''; loadAkun();
+}
+async function hapusAkun(id) {
+  if (!confirm('Hapus hak akses akun ini?')) return;
+  await db.from('akun').delete().eq('id', id); logAct('Hapus akses akun #' + id); loadAkun();
+}
+
+// ============ ANTRIAN CUCIAN (Teknisi) ============
+const STATUS = {
+  antri: { ic: '📥', lb: 'Antri', ds: 'Pesanan sudah masuk, menunggu dikerjakan' },
+  cleaning: { ic: '🧼', lb: 'Cleaning', ds: 'Sepatu sedang dalam proses pencucian' },
+  qc: { ic: '🛡️', lb: 'Quality Control', ds: 'Pengecekan kualitas hasil pengerjaan' },
+  selesai: { ic: '✅', lb: 'Selesai', ds: 'Sudah selesai dan siap diambil pelanggan' },
+  diambil: { ic: '🤝', lb: 'Diambil', ds: 'Sepatu sudah diterima pelanggan' }
+};
+const URUT = ['antri', 'cleaning', 'qc', 'selesai', 'diambil'];
+let antriData = [], antriFilter = 'aktif';
+const stNorm = v => (!v || v === 'proses') ? 'antri' : v;
+const tglID = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
+
+async function loadAntrian() {
+  await muatTeknisi();
+  const { data } = await fl(db.from('transaksi').select('*').order('id', { ascending: false }).limit(300));
+  antriData = (data || []).map(x => ({ ...x, st: stNorm(x.status) }));
+  const j = new Date(); $('antriInfo').textContent = (liveOn ? 'Live · ' : 'Sistem terhubung · ') + 'Diperbarui ' + String(j.getHours()).padStart(2, '0') + '.' + String(j.getMinutes()).padStart(2, '0');
+  renderAntrian();
+}
+function renderAntrian() {
+  const aktif = antriData.filter(x => x.st !== 'diambil'), cnt = k => aktif.filter(x => x.st === k).length;
+  const sc = (lb, n, sub, c) => `<div class="card"><div class="lbl">${lb}</div><div class="big" style="color:${c}">${n}</div><div style="font-size:11px;color:#64748b;margin-top:2px">${sub}</div></div>`;
+  $('antriStats').innerHTML = sc('PESANAN AKTIF', aktif.length, 'Belum diambil', '#0f172a') + sc('ANTRIAN BARU', cnt('antri'), 'Menunggu proses', '#1f3272') +
+    sc('SEDANG DIKERJAKAN', cnt('cleaning') + cnt('qc'), 'Dalam tahap cleaning &amp; QC', '#d97706') + sc('SIAP DIAMBIL', cnt('selesai'), 'Menunggu pelanggan', '#15803d');
+  const cards = [['aktif', '', 'Semua aktif', aktif.length], ...['antri', 'cleaning', 'qc', 'selesai'].map(k => [k, STATUS[k].ic, STATUS[k].lb, cnt(k)])];
+  $('antriFilter').innerHTML = cards.map(([k, ic, lb, n]) => `<div class="fc ${antriFilter === k ? 'on' : ''}" onclick="antriFilter='${k}';renderAntrian()"><div class="fic">${ic}</div><div class="fl">${lb}</div><div class="fn">${n}</div></div>`).join('');
+  const q = ($('antriCari').value || '').toLowerCase();
+  let list = antriFilter === 'aktif' ? aktif : aktif.filter(x => x.st === antriFilter);
+  if (q) list = list.filter(x => ((x.no_invoice || '') + ' ' + (x.customer || '')).toLowerCase().includes(q));
+  $('antriList').innerHTML = list.map(x => {
+    const nx = URUT[URUT.indexOf(x.st) + 1];
+    const aksi = x.st === 'selesai' ? `<button class="bt g" onclick="ubahStatus(${x.id},'diambil')">Tandai Diambil ✓</button>` : `<button class="bt b" onclick="ubahStatus(${x.id},'${nx}')">Lanjut: ${STATUS[nx].lb} →</button>`;
+    return `<div class="oc"><div class="oh"><b>${x.no_invoice || '#' + x.id}</b><span class="sb s-${x.st}">${STATUS[x.st].ic} ${STATUS[x.st].lb}</span>${x.status_bayar === 'belum' ? '<span class="sb s-bayar">⏳ BELUM LUNAS</span>' : '<span class="sb s-lunas">✅ LUNAS</span>'}${x.prioritas ? '<span class="sb s-pri">PRIORITY</span>' : ''}</div>
+      <div class="ot">${x.customer || '-'} · ${x.nama_produk || '-'}</div>
+      <div class="om">${x.jumlah || 1} pasang${x.nama_sepatu ? ' · ' + x.nama_sepatu : ''} · ${ln(x.lapak_id)}${x.teknisi ? ' · 🧼 ' + esc(x.teknisi) : ''}</div>
+      <div class="oe">⏰ Estimasi selesai: ${tglID(x.tgl_keluar)}</div>
+      <div class="ob"><button class="bt" onclick="bukaDetail(${x.id})">Detail</button>${aksi}</div></div>`;
+  }).join('') || '<div class="empty">Tidak ada antrian</div>';
+}
+function bukaDetail(id) {
+  const x = antriData.find(r => r.id === id); if (!x) return;
+  const idx = URUT.indexOf(x.st), row = (a, b) => `<div class="dr"><span>${a}</span><b>${b}</b></div>`;
+  const steps = URUT.map((k, i) => `<div class="stp ${i === idx ? 'cur' : ''}" onclick="ubahStatus(${x.id},'${k}')"><div class="sc ${i < idx ? 'past' : i === idx ? 'now' : ''}">${i < idx ? '✓' : STATUS[k].ic}</div><div><b>${STATUS[k].lb}${i === idx ? ' · saat ini' : ''}</b><small>${STATUS[k].ds}</small></div></div>`).join('');
+  $('modalBody').innerHTML = `<div class="mh"><div><h3>📋 Status Pengerjaan</h3><small>${x.no_invoice || ''} · ${x.customer || ''}</small></div><button onclick="tutupDetail()">✕</button></div>
+    <div class="dbox">${row('Layanan', (x.nama_produk || '-') + ' · ' + (x.jumlah || 1) + ' pasang')}${row('Sepatu', x.nama_sepatu || '-')}${row('Dicuci oleh', currentRole === 'director' ? `<select onchange="gantiTeknisi(${x.id}, this.value)" style="padding:6px;border-radius:8px;border:1px solid #cbd5e1"><option value="">Belum ditentukan</option>${[...new Set([...teknisiList.map(t => t.nama), x.teknisi].filter(Boolean))].map(n => `<option value="${esc(n)}" ${n === x.teknisi ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : esc(namaTek(x.teknisi)))}${row('Lapak', ln(x.lapak_id))}${row('Tanggal masuk', tglID(x.tgl_masuk))}${row('Mulai cuci', tglID(x.tgl_mulai))}${row('Estimasi selesai', tglID(x.tgl_keluar))}${row('Pembayaran', [x.status_bayar === 'lunas' ? '✅ Lunas' : x.status_bayar === 'belum' ? '⏳ Belum lunas' : null, rp(x.total || 0)].filter(Boolean).join(' · ') + (x.status_bayar === 'belum' ? ` <button class="bt g" style="margin-left:6px" onclick="tandaiLunas(${x.id})">Tandai Lunas</button>` : ''))}</div>
+    <div class="ctitle">Ubah status pengerjaan</div>${steps}`;
+  $('modalStatus').style.display = 'flex';
+}
+function tutupDetail() { $('modalStatus').style.display = 'none'; }
+async function ubahStatus(id, key, nama) {
+  const x = antriData.find(r => r.id === id); if (!x || x.st === key) return;
+  const upd = { status: key };
+  if (['cleaning', 'qc', 'selesai'].includes(key)) {
+    if (!x.tgl_mulai) upd.tgl_mulai = fd(new Date());
+    if (!x.teknisi) {
+      if (nama) upd.teknisi = nama;
+      else if (teknisiList.length) { tanyaPencuci(id, key); return; }
+      else upd.teknisi = currentUser.email;
+    }
+  }
+  if (key === 'selesai' || (key === 'diambil' && !x.tgl_selesai)) upd.tgl_selesai = fd(new Date());
+  if (key === 'diambil') {
+    if (x.status_bayar === 'belum') {
+      if (!confirm('Pesanan ' + (x.no_invoice || '') + ' BELUM LUNAS.\nPelanggan sudah membayar Rp ' + formatRp(x.total || 0) + ' saat mengambil?\n\nOK = tandai Lunas & Diambil.')) return;
+      upd.tgl_bayar = fd(new Date());
+    }
+    upd.status_bayar = 'lunas';
+  }
+  let { error } = await db.from('transaksi').update(upd).eq('id', id);
+  if (error && /tgl_bayar/.test(error.message)) { delete upd.tgl_bayar; ({ error } = await db.from('transaksi').update(upd).eq('id', id)); }
+  if (error) { alert('Gagal ubah status: ' + error.message); return; }
+  Object.assign(x, upd, { st: key });
+  logAct('Status ' + (x.no_invoice || '#' + id) + ' → ' + STATUS[key].lb);
+  renderAntrian();
+  if (nama) tutupDetail(); else if ($('modalStatus').style.display === 'flex') bukaDetail(id);
+}
+
+async function tandaiLunas(id) {
+  const x = antriData.find(r => r.id === id); if (!x || x.status_bayar !== 'belum') return;
+  if (!confirm('Tandai ' + (x.no_invoice || '') + ' sebagai LUNAS (Rp ' + formatRp(x.total || 0) + ')? Nominal ini akan masuk laporan keuangan hari ini.')) return;
+  const upd = { status_bayar: 'lunas', tgl_bayar: fd(new Date()) };
+  let { error } = await db.from('transaksi').update(upd).eq('id', id);
+  if (error && /tgl_bayar/.test(error.message)) { delete upd.tgl_bayar; ({ error } = await db.from('transaksi').update(upd).eq('id', id)); }
+  if (error) { alert('Gagal: ' + error.message); return; }
+  Object.assign(x, upd); logAct('Lunas ' + (x.no_invoice || '#' + id));
+  renderAntrian(); bukaDetail(id);
+}
+
+// ============ FEE & REKAP TEKNISI ============
+const gajiNonFee = g => g.fee_otomatis ? (g.pokok || 0) + (g.bonus || 0) - (g.potongan || 0) : (g.total || 0);
+async function ambilFee(a, b) {
+  const lf = currentLapak || $('lapFilter').value;
+  if (!layananList.length) await loadLayanan();
+  let q = db.from('transaksi').select('id,no_invoice,customer,nama_produk,jumlah,produk_id,prioritas,status,teknisi,tgl_mulai,tgl_selesai,lapak_id');
+  if (lf) q = q.eq('lapak_id', lf);
+  const { data } = await q.limit(5000);
+  return (data || []).filter(x => sudahMulai(x)).map(x => ({ ...x, tgl: tglKerja(x), fee: feeBaris(x) })).filter(x => x.fee > 0 && x.tgl && (!a || (x.tgl >= a && x.tgl <= b)));
+}
+const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const isOwner = n => /\(cso\)\s*$/i.test(n || '');
+const feeLayanan = x => { if (isOwner(x.teknisi)) return 0; const l = layananList.find(l => l.id === x.produk_id) || {}; return (l.fee || 0) + (x.prioritas ? (l.fee_prioritas || 0) : 0); };
+const sudahMulai = x => stNorm(x.status) !== 'antri' && !!x.teknisi;
+const feeBaris = x => feeLayanan(x) * (x.jumlah || 1);
+const tglKerja = x => x.tgl_mulai || x.tgl_selesai || '';
+let teknisiList = [];
+async function muatTeknisi() {
+  const { data, error } = await db.from('teknisi').select('id,nama').order('nama');
+  teknisiList = error ? [] : (data || []);
+}
+const namaTek = n => n || 'Belum ditentukan';
+async function loadSaya() {
+  if (!layananList.length) await loadLayanan();
+  await muatTeknisi();
+  const per = $('sayaBulan').value || fd(new Date()).slice(0, 7), hari = fd(new Date());
+  const { data } = await fl(db.from('transaksi').select('*').not('teknisi', 'is', null).order('id', { ascending: false }).limit(1000));
+  const semuaData = (data || []).map(x => ({ ...x, st: stNorm(x.status) }));
+  const namaSet = [...new Set([...teknisiList.map(t => t.nama), ...semuaData.map(x => x.teknisi)])].filter(Boolean).sort();
+  const pil = $('sayaTek').value || '';
+  $('sayaTek').innerHTML = '<option value="">Semua teknisi</option>' + namaSet.map(n => `<option value="${esc(n)}" ${n === pil ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  $('sayaTek').value = namaSet.includes(pil) ? pil : '';
+  const sel = $('sayaTek').value;
+  const semua = semuaData.filter(x => (!sel || x.teknisi === sel) && tglKerja(x).startsWith(per));
+  const jadi = semua.filter(x => x.st !== 'antri');
+  const sum = (a, f) => a.reduce((n, x) => n + f(x), 0);
+  const sc = (lb, n, sub, c) => `<div class="card"><div class="lbl">${lb}</div><div class="big" style="color:${c}">${n}</div><div style="font-size:11px;color:#64748b;margin-top:2px">${sub}</div></div>`;
+  $('sayaStats').innerHTML = sc('HARI INI', sum(jadi.filter(x => tglKerja(x) === hari), x => x.jumlah || 1), 'Sepatu dikerjakan', '#1f3272') +
+    sc('BULAN INI', sum(jadi, x => x.jumlah || 1), 'Sepatu dikerjakan', '#15803d') +
+    sc('TOTAL FEE', rp(sum(jadi, feeBaris)), 'Belum termasuk bonus/potongan', '#d97706');
+  if (!sel) {
+    const per2 = namaSet.map(n => { const r = jadi.filter(x => x.teknisi === n); return { n, jml: sum(r, x => x.jumlah || 1), fee: sum(r, feeBaris) }; }).filter(r => r.jml);
+    $('sayaRingkas').innerHTML = per2.length ? '<table><thead><tr><th>Teknisi</th><th>Sepatu dikerjakan</th><th>Total fee</th></tr></thead><tbody>' + per2.map(r => `<tr><td>${esc(r.n)}</td><td>${r.jml}</td><td>${rp(r.fee)}</td></tr>`).join('') + '</tbody></table>' : '';
+  } else $('sayaRingkas').innerHTML = '';
+  $('tblSaya').innerHTML = semua.length ? semua.map(x => {
+    const ok = x.st !== 'antri', f = feeLayanan(x);
+    return `<tr><td>${tglID(tglKerja(x))}</td><td>${esc(x.no_invoice || '#' + x.id)}</td><td>${esc(x.nama_produk || '-')}${x.prioritas ? ' ⚡' : ''}<br><small style="color:#64748b">${esc(x.nama_sepatu || '')}</small></td><td>${x.jumlah || 1}</td><td>${esc(x.teknisi)}</td><td><span class="sb s-${x.st}">${STATUS[x.st].ic} ${STATUS[x.st].lb}</span></td><td>${ok ? rp(feeBaris(x)) + (f ? '' : ' <small style="color:#b91c1c">fee belum diisi</small>') : '-'}</td></tr>`;
+  }).join('') : '<tr><td colspan="7" class="empty">Belum ada data pengerjaan di bulan ini</td></tr>';
+}
+async function gantiTeknisi(id, nama) {
+  const x = antriData.find(r => r.id === id); if (!x) return;
+  const { error } = await db.from('transaksi').update({ teknisi: nama || null }).eq('id', id);
+  if (error) { alert('Gagal ubah teknisi: ' + error.message); return; }
+  x.teknisi = nama || null; logAct('Koreksi pencuci ' + (x.no_invoice || '#' + id) + ' → ' + namaTek(nama));
+  renderAntrian(); bukaDetail(id);
+}
+function tanyaPencuci(id, key) {
+  const x = antriData.find(r => r.id === id); if (!x) return;
+  $('modalBody').innerHTML = `<div class="mh"><div><h3>🧼 Siapa yang mencuci?</h3><small>${esc(x.no_invoice || '')} · ${esc(x.customer || '')}</small></div><button onclick="tutupDetail()">✕</button></div>
+    <div class="ctitle">Pilih namamu</div>` + teknisiList.map((t, i) => `<div class="stp" onclick="pilihTek(${id},'${key}',${i})"><div class="sc now">🧼</div><div><b>${esc(t.nama)}</b></div></div>`).join('');
+  $('modalStatus').style.display = 'flex';
+}
+function pilihTek(id, key, i) { ubahStatus(id, key, teknisiList[i].nama); }
+async function renderTeknisiAdmin() {
+  await muatTeknisi();
+  $('tblTek').innerHTML = teknisiList.length ? teknisiList.map(t => `<tr><td>${esc(t.nama)}</td><td><button class="btn btn-danger" onclick="hapusTeknisi(${t.id})">Hapus</button></td></tr>`).join('') : '<tr><td colspan="2" class="empty">Belum ada nama teknisi</td></tr>';
+}
+async function tambahTeknisi() {
+  const nama = $('tekNama').value.trim(); if (!nama) return;
+  const { error } = await db.from('teknisi').insert({ nama });
+  if (error) { note('tekAlert', 'Gagal: ' + error.message + ' (pastikan tabel "teknisi" sudah dibuat di Supabase)', false); return; }
+  logAct('Tambah teknisi ' + nama); $('tekNama').value = ''; note('tekAlert', '✅ Teknisi ditambahkan', true); renderTeknisiAdmin();
+}
+async function hapusTeknisi(id) {
+  if (!confirm('Hapus nama ini dari daftar? Riwayat pengerjaannya tetap tersimpan.')) return;
+  await db.from('teknisi').delete().eq('id', id); logAct('Hapus teknisi #' + id); renderTeknisiAdmin();
+}
+
+// ============ LIVE (real-time) ============
+let tabAktif = '', liveCh = null, liveTimer = null, liveOn = false;
+function refreshLive() {
+  clearTimeout(liveTimer);
+  liveTimer = setTimeout(() => {
+    if (tabAktif === 'laporan') loadLaporan();
+    else if (tabAktif === 'antrian') loadAntrian();
+    else if (tabAktif === 'riwayat') { loadRiwayat(); loadStats(); }
+    else if (tabAktif === 'transaksi') loadKas();
+    else if (tabAktif === 'gaji') loadGaji();
+  }, 700);
+}
+function mulaiLive() {
+  if (liveCh) return;
+  liveCh = db.channel('live-sc');
+  ['transaksi', 'kas', 'gaji'].forEach(t => liveCh.on('postgres_changes', { event: '*', schema: 'public', table: t }, refreshLive));
+  liveCh.subscribe(st => { liveOn = st === 'SUBSCRIBED'; });
+}
+function stopLive() { if (liveCh) { db.removeChannel(liveCh); liveCh = null; liveOn = false; } }
+
+// ============ RINGKASAN OPERASIONAL (Director) ============
+async function loadOps() {
+  const lf = currentLapak || $('lapFilter').value, f = q => lf ? q.eq('lapak_id', lf) : q;
+  const [a, b] = await Promise.all([f(db.from('transaksi').select('*').neq('status', 'diambil')), f(db.from('transaksi').select('id,no_invoice,customer,total,tgl_keluar').eq('status_bayar', 'belum'))]);
+  const akt = (a.data || []).map(x => ({ ...x, st: stNorm(x.status) })), today = fd(new Date()), bl = b.data || [];
+  const telat = akt.filter(x => x.st !== 'selesai' && x.tgl_keluar && x.tgl_keluar < today);
+  const mini = (lb, n, sub, c) => `<div style="background:#f4f6fd;border-radius:10px;padding:10px 12px"><div class="lbl">${lb}</div><div style="font-size:22px;font-weight:700;color:${c}">${n}</div><div style="font-size:11px;color:#64748b">${sub}</div></div>`;
+  $('opsStats').innerHTML = mini('ANTRIAN AKTIF', akt.filter(x => x.st !== 'selesai').length, 'Sepatu belum selesai', '#1f3272') +
+    mini('SIAP DIAMBIL', akt.filter(x => x.st === 'selesai').length, 'Menunggu pelanggan', '#15803d') +
+    mini('TERLAMBAT', telat.length, 'Lewat estimasi selesai', telat.length ? '#b91c1c' : '#0f172a') +
+    mini('BELUM BAYAR', new Set(bl.map(x => x.no_invoice || 'id' + x.id)).size, rp(bl.reduce((s, x) => s + (x.total || 0), 0)), bl.length ? '#b45309' : '#0f172a');
+  const gn = {}; bl.forEach(x => { const k = x.no_invoice || 'id' + x.id; const e = gn[k] || (gn[k] = { inv: x.no_invoice || '#' + x.id, cust: x.customer, tgl: x.tgl_keluar, total: 0, ids: [] }); e.total += x.total || 0; e.ids.push(x.id); });
+  const gl = Object.values(gn), tt = bl.reduce((s, x) => s + (x.total || 0), 0);
+  $('bTahan').textContent = rp(tt); $('bTahanSub').textContent = gl.length + ' nota · belum masuk saldo & laba';
+  $('tahanList').innerHTML = gl.length ? '<table><thead><tr><th>Invoice</th><th>Customer</th><th>Estimasi</th><th>Nominal</th></tr></thead><tbody>' + gl.map(e => `<tr><td>${esc(e.inv)}</td><td>${esc(e.cust || '-')}</td><td>${tglID(e.tgl)}</td><td><b>${rp(e.total)}</b></td></tr>`).join('') + '</tbody></table>' : '<div class="empty">Tidak ada pesanan yang belum lunas 🎉</div>';
+  $('opsLate').innerHTML = telat.length ? '<div style="margin-top:12px;font-size:12px;font-weight:600;color:#b91c1c">Perlu perhatian</div>' +
+    telat.slice(0, 5).map(x => `<div style="font-size:13px;padding:6px 0;border-bottom:1px solid #e2e8f0">${x.no_invoice || '#' + x.id} · ${x.customer || '-'} · ${x.nama_produk || ''} <span style="color:#b91c1c">(estimasi ${tglID(x.tgl_keluar)})</span></div>`).join('') : '';
+}
+
 // ============ GAJI OTOMATIS DARI ANTRIAN ============
 async function isiTeknisiSelect() {
   await muatTeknisi();
