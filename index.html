@@ -661,7 +661,7 @@ body:not(.login-mode) header{background:#111c36;border-bottom:3px solid #ddc08c}
     <h2>Order Baru</h2>
     <div id="kasirAlert"></div>
     <div class="form-grid">
-      <div class="form-group" id="inLapakWrap"><label>Lapak</label><select id="inLapak"></select></div>
+      <div class="form-group" id="inLapakWrap"><label>Lapak</label><select id="inLapak" onchange="setInvoice()"></select></div>
       <div class="form-group"><label>No. Invoice</label><input type="text" id="inInvoice" placeholder="Otomatis saat disimpan" style="font-weight:700"></div>
       <div class="form-group"><label>Nama Customer</label><input type="text" id="inCustomer" placeholder="Nama pelanggan"></div>
       <div class="form-group"><label>No. HP / WhatsApp</label><input type="tel" id="inHp" placeholder="08xxxxxxxxxx"></div>
@@ -1077,7 +1077,16 @@ function hitungTotal() {
   const t = keranjang.reduce((s, x) => s + x.total, 0);
   $('totalBayar').textContent = 'Rp ' + formatRp(t); return t;
 }
-async function setInvoice() { $('inInvoice').value = ''; }
+let pratinjauInvoice = '';
+async function setInvoice() {
+  const el = $('inInvoice'), lapak = currentLapak || parseInt($('inLapak').value);
+  if (el.value === pratinjauInvoice) el.value = '';
+  pratinjauInvoice = '';
+  if (!lapak) return;
+  const { data, error } = await db.rpc('intip_invoice', { p_lapak: lapak });
+  if (error || !data || el.value || lapak !== (currentLapak || parseInt($('inLapak').value))) return;
+  el.value = pratinjauInvoice = data;
+}
 async function nomorOtomatis(lapak) {
   for (let i = 0; i < 20; i++) {
     const { data, error } = await db.rpc('ambil_invoice', { p_lapak: lapak });
@@ -1105,7 +1114,7 @@ function renderKeranjang() {
 
 // ============ SIMPAN ORDER ============
 async function simpanTreatment() {
-  const btn = $('btnSimpan'), al = $('kasirAlert'), customer = $('inCustomer').value.trim(), manual = $('inInvoice').value.trim();
+  const btn = $('btnSimpan'), al = $('kasirAlert'), customer = $('inCustomer').value.trim(), isi = $('inInvoice').value.trim(), manual = isi === pratinjauInvoice ? '' : isi;
   let inv = manual;
   const err = m => { al.innerHTML = '<div class="alert alert-error">' + m + '</div>'; };
   if (!customer) return err('Nama customer wajib diisi');
@@ -1251,6 +1260,7 @@ async function loadLapakList() {
   const cur = $('lapFilter').value;
   $('lapFilter').innerHTML = '<option value="">Semua Lapak</option>' + opt; $('lapFilter').value = cur;
   ['gLapak', 'inLapak'].forEach(i => $(i).innerHTML = opt);
+  setInvoice();
   $('aLapak').innerHTML = '<option value="">Semua lapak</option>' + opt;
 }
 function renderLapak() {
