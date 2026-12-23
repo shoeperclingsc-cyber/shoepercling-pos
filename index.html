@@ -1325,8 +1325,7 @@ async function exportExcel() {
   ws.addRow([]);
   baris(['No', 'Tanggal', 'Lapak', 'Jenis', 'Kategori', 'Keterangan', 'Nominal'], c => { c.fill = isi(navy); c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.alignment = { horizontal: 'center', vertical: 'middle' }; }).height = 22;
   r.forEach((x, i) => baris([i + 1, tgl(x.tgl), ln(x.lapak), x.jenis, x.kategori, bersih(x.ket), Number(x.nominal) || 0], c => { if (i % 2) c.fill = isi('FFF8FAFC'); }).height = 20);
-  const masuk = total.filter(([n]) => n === 'Total Masuk');
-  (masuk.length ? masuk : total).forEach(([n, v]) => {
+  total.forEach(([n, v]) => {
     const row = baris([n.toUpperCase(), '', '', '', '', '', v], c => { c.fill = isi('FFE8EDFA'); c.font = { bold: true, color: { argb: navy } }; });
     ws.mergeCells(row.number, 1, row.number, 6); row.getCell(1).alignment = { horizontal: 'right', vertical: 'middle' }; row.height = 22;
   });
@@ -1348,7 +1347,7 @@ async function exportPDF() {
   d.text('Periode: ' + tgl(a) + ' - ' + tgl(b), 196, 23, { align: 'right' });
   d.text(lf ? ln(lf) : 'Semua Lapak', 196, 28, { align: 'right' });
   d.setDrawColor(...navy); d.setLineWidth(0.8); d.line(14, 32, 196, 32);
-  const masuk = total.filter(([n]) => n === 'Total Masuk'), ringkas = masuk.length ? masuk : total;
+  const ringkas = total;
   d.autoTable({ startY: 38, theme: 'grid', margin: { left: 14, right: 14, bottom: 18 },
     head: [['No', 'Tanggal', 'Lapak', 'Jenis', 'Kategori', 'Keterangan', 'Nominal']],
     body: r.map((x, i) => [i + 1, tgl(x.tgl), ln(x.lapak), x.jenis, x.kategori, bersih(x.ket), rp(x.nominal)]),
