@@ -1174,8 +1174,13 @@ async function hapusRiwayat(src, id) {
   if (!['transaksi', 'kas', 'gaji'].includes(src)) return;
   const nama = { transaksi: 'order/treatment', kas: 'catatan kas', gaji: 'data gaji' }[src];
   if (!confirm('Hapus ' + nama + ' ini secara permanen? Total laporan keuangan ikut berubah dan tidak bisa dikembalikan.')) return;
+  const lama = src === 'kas' ? (await db.from('kas').select('nota').eq('id', id).single()).data : null;
   const { error } = await db.from(src).delete().eq('id', id);
   if (error) { alert('Gagal menghapus: ' + error.message); return; }
+  if (src === 'kas') {
+    try { await panggilDrive({ aksi: 'hapus', id: refSheet(id, lama && lama.nota) }); }
+    catch (e) { alert('Data di web sudah terhapus, tapi di spreadsheet gagal: ' + e.message); }
+  }
   logAct('Hapus ' + nama + ' #' + id);
   loadRiwayat(); loadStats();
   if (tabAktif === 'transaksi') loadKas();
