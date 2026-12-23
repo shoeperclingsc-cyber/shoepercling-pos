@@ -3,7 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ShoeperCling.SC — Financial Management System</title>
+<title>ShoeperCling</title>
+<meta name="application-name" content="ShoeperCling">
+<meta name="apple-mobile-web-app-title" content="ShoeperCling">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap">
@@ -713,7 +715,7 @@ const SUPABASE_KEY = 'sb_publishable_3ZQTw6v2H4ebnkNPvGH3Fg_FQWh3HzG';
 
 // Teknisi TANPA LOGIN: menekan tombol "Teknisi" langsung masuk, tanpa email & password.
 // Wajib jalankan SQL pembatasan akses tamu di Supabase dulu. Ubah ke false untuk mematikan.
-const TEKNISI_TANPA_LOGIN = true;
+const TEKNISI_TANPA_LOGIN = false;
 // (Opsional, cara lama) Login cepat Teknisi memakai akun: dipakai hanya jika TEKNISI_TANPA_LOGIN = false.
 // Isi email & password akun Teknisi di bawah ini. Kosongkan keduanya untuk mematikan fitur ini. Pakai password khusus yang tidak dipakai di tempat lain.
 const TEKNISI_EMAIL = '';
@@ -1472,20 +1474,33 @@ async function loadAktivitas() {
 }
 
 // ---- Backup & Restore ----
-const TABEL = ['lapak', 'produk', 'transaksi', 'kas', 'kategori', 'gaji', 'akun', 'aktivitas'];
+const TABEL = ['lapak', 'produk', 'teknisi', 'transaksi', 'kas', 'kategori', 'gaji', 'akun', 'aktivitas'];
+async function ambilSemua(t) {
+  const hasil = []; let urut = true;
+  while (true) {
+    let q = db.from(t).select('*'); if (urut) q = q.order('id');
+    const { data, error } = await q.range(hasil.length, hasil.length + 999);
+    if (error && urut && !hasil.length) { urut = false; continue; }
+    if (error) throw new Error(t + ': ' + error.message);
+    if (!data.length) return hasil;
+    hasil.push(...data);
+  }
+}
 async function backupData() {
   const out = {};
-  for (const t of TABEL) { const { data } = await db.from(t).select('*'); out[t] = data || []; }
+  try { for (const t of TABEL) out[t] = await ambilSemua(t); }
+  catch (e) { alert('Backup GAGAL, file tidak dibuat.\n' + e.message); return; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
   a.download = 'backup_shoepercling_' + fd(new Date()) + '.json'; a.click(); logAct('Backup data');
+  alert('Backup dibuat:\n' + TABEL.map(t => t + ': ' + out[t].length + ' baris').join('\n'));
 }
 async function restoreData(inp) {
   const f = inp.files[0];
   if (!f || !confirm('Restore akan menimpa data dengan id yang sama. Lanjut?')) { inp.value = ''; return; }
   try {
     const d = JSON.parse(await f.text());
-    for (const t of TABEL) if (d[t] && d[t].length) { const { error } = await db.from(t).upsert(d[t]); if (error) throw new Error(t + ': ' + error.message); }
+    for (const t of TABEL) for (let i = 0; i < (d[t] || []).length; i += 500) { const { error } = await db.from(t).upsert(d[t].slice(i, i + 500)); if (error) throw new Error(t + ': ' + error.message); }
     alert('Restore selesai'); logAct('Restore data'); loadLayanan(); loadRiwayat();
   } catch (e) { alert('Gagal restore: ' + e.message); }
   inp.value = '';
