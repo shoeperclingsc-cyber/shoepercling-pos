@@ -1211,7 +1211,7 @@ async function ambilRiwayat() {
     f(db.from('gaji').select('*').gte('tgl_bayar', a).lte('tgl_bayar', b))]);
   const fees = await ambilFee(a, b);
   const r = [], seen = new Set();
-  (tq.data || []).filter(x => x.status_bayar !== 'belum').forEach(x => r.push({ id: x.id, src: 'transaksi', tgl: x.tgl_bayar || x.tgl_masuk, lapak: x.lapak_id, jenis: 'Masuk', kategori: 'Treatment', ket: (x.customer || '') + ' - ' + (x.nama_produk || ''), nominal: x.total || 0, order: (x.no_invoice ? (seen.has(x.no_invoice) ? 0 : (seen.add(x.no_invoice), 1)) : 1) }));
+  (tq.data || []).filter(x => x.status_bayar !== 'belum').forEach(x => r.push({ id: x.id, src: 'transaksi', tgl: x.tgl_bayar || x.tgl_masuk, lapak: x.lapak_id, jenis: 'Masuk', kategori: 'Treatment', diskon: x.diskon || 0, ket: (x.customer || '') + ' - ' + (x.nama_produk || ''), nominal: x.total || 0, order: (x.no_invoice ? (seen.has(x.no_invoice) ? 0 : (seen.add(x.no_invoice), 1)) : 1) }));
   (k.data || []).forEach(x => r.push({ id: x.id, src: 'kas', tgl: x.tanggal, lapak: x.lapak_id, jenis: x.jenis === 'masuk' ? 'Masuk' : 'Keluar', kategori: x.kategori || '-', ket: x.keterangan || '', nominal: x.nominal || 0 }));
   (g.data || []).forEach(x => r.push({ id: x.id, src: 'gaji', tgl: x.tgl_bayar, lapak: x.lapak_id, jenis: 'Keluar', kategori: 'Gaji', ket: 'Gaji ' + x.nama + ' (' + x.periode + ')' + (x.fee_otomatis ? ' - di luar fee, fee dicatat otomatis' : ''), nominal: gajiNonFee(x) }));
   fees.forEach(x => r.push({ tgl: x.tgl, lapak: x.lapak_id, jenis: 'Keluar', kategori: 'Fee Teknisi', ket: x.teknisi + ' · ' + (x.no_invoice || '#' + x.id) + ' · ' + (x.nama_produk || '') + (x.prioritas ? ' ⚡' : ''), nominal: x.fee }));
@@ -1306,6 +1306,11 @@ function ringkasan(r) {
 async function dataLaporan() {
   const semua = await ambilRiwayat(), k = $('rwJenis').value, [judul, cocok] = JENIS_LAPORAN[k], r = semua.filter(cocok);
   const total = k === 'semua' ? ringkasan(semua) : [['Total ' + judul, r.reduce((s, x) => s + x.nominal, 0)]];
+  if (k === 'semua') {
+    const diskon = r.reduce((s, x) => s + (x.diskon || 0), 0), masuk = (total.find(([n]) => n === 'Total Masuk') || [0, 0])[1];
+    const ambil = nm => (total.find(([x]) => x === nm) || [0, 0])[1];
+    return { semua, r, judul, total: [['Total Masuk' + (diskon ? ' (diskon ' + rp(diskon) + ')' : ''), masuk], ['Total Pengeluaran', ambil('Total Keluar')], ['Laba Bersih', ambil('Laba Bersih')]] };
+  }
   return { semua, r, judul, total };
 }
 
@@ -1326,7 +1331,7 @@ async function exportExcel() {
   baris(['No', 'Tanggal', 'Lapak', 'Jenis', 'Kategori', 'Keterangan', 'Nominal'], c => { c.fill = isi(navy); c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.alignment = { horizontal: 'center', vertical: 'middle' }; }).height = 22;
   r.forEach((x, i) => baris([i + 1, tgl(x.tgl), ln(x.lapak), x.jenis, x.kategori, bersih(x.ket), Number(x.nominal) || 0], c => { if (i % 2) c.fill = isi('FFF8FAFC'); }).height = 20);
   total.forEach(([n, v]) => {
-    const row = baris([n.toUpperCase(), '', '', '', '', '', v], c => { c.fill = isi('FFE8EDFA'); c.font = { bold: true, color: { argb: navy } }; });
+    const row = baris([n.toUpperCase(), '', '', '', '', '', v], c => { const laba = n === 'Laba Bersih'; c.fill = isi(laba ? navy : 'FFE8EDFA'); c.font = { bold: true, size: laba ? 13 : 11, color: { argb: laba ? 'FFFFFFFF' : navy } }; });
     ws.mergeCells(row.number, 1, row.number, 6); row.getCell(1).alignment = { horizontal: 'right', vertical: 'middle' }; row.height = 22;
   });
   const url = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
@@ -1353,6 +1358,7 @@ async function exportPDF() {
     body: r.map((x, i) => [i + 1, tgl(x.tgl), ln(x.lapak), x.jenis, x.kategori, bersih(x.ket), rp(x.nominal)]),
     foot: ringkas.map(([n, v]) => [{ content: n.toUpperCase(), colSpan: 6, styles: { halign: 'right' } }, { content: rp(v), styles: { halign: 'right' } }]),
     showFoot: 'lastPage',
+    didParseCell: c => { if (c.section === 'foot' && ringkas[c.row.index][0] === 'Laba Bersih') { c.cell.styles.fillColor = navy; c.cell.styles.textColor = 255; c.cell.styles.fontSize = 12; } },
     styles: { fontSize: 9, cellPadding: 2.5, lineColor: [226, 232, 240], lineWidth: 0.2, textColor: [30, 41, 59] },
     headStyles: { fillColor: navy, textColor: 255, fontStyle: 'bold', halign: 'center' },
     alternateRowStyles: { fillColor: [248, 250, 252] },
