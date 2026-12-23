@@ -850,19 +850,38 @@ async function kecilkan(f) {
     return await new Promise(ok => c.toBlob(b => ok(b || f), 'image/jpeg', 0.8));
   } catch (e) { return f; }
 }
+// Foto nota disimpan di Google Drive lewat Apps Script (tempel URL /exec di sini)
+const DRIVE_URL = 'https://script.google.com/macros/s/AKfycbwQ5ENQSWUNQt3P91zu_ZZcWsuxKp_q2zodY5Jhahw2w86rea_cj_CFYESqEAfF-yHqwg/exec';
+async function panggilDrive(data) {
+  const { data: s } = await db.auth.getSession();
+  if (!s.session) throw new Error('Sesi login habis, silakan login ulang');
+  const r = await fetch(DRIVE_URL, { method: 'POST', body: JSON.stringify({ ...data, token: s.session.access_token }) });
+  const j = await r.json();
+  if (j.error) throw new Error(j.error);
+  return j;
+}
 async function unggahNota() {
   const isi = await kecilkan(notaFile), jenis = isi.type || notaFile.type;
   const ext = jenis === 'application/pdf' ? 'pdf' : (jenis.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
-  const path = fd(new Date()).slice(0, 7) + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext;
-  const { error } = await db.storage.from('nota').upload(path, isi, { contentType: jenis });
-  if (error) throw error;
-  return path;
+  const base64 = await new Promise((ok, gagal) => { const fr = new FileReader(); fr.onload = () => ok(fr.result.split(',')[1]); fr.onerror = () => gagal(fr.error); fr.readAsDataURL(isi); });
+  const j = await panggilDrive({ aksi: 'unggah', nama: fd(new Date()) + '-' + Date.now() + '.' + ext, jenis, base64 });
+  return 'gd:' + j.id;
 }
 async function lihatNota(path) {
   const w = window.open('', '_blank');
-  const { data, error } = await db.storage.from('nota').createSignedUrl(path, 300);
-  if (error) { if (w) w.close(); alert('Gagal membuka nota: ' + error.message); return; }
-  if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
+  try {
+    let url;
+    if (path.startsWith('gd:')) {
+      const j = await panggilDrive({ aksi: 'lihat', id: path.slice(3) });
+      const bin = Uint8Array.from(atob(j.base64), c => c.charCodeAt(0));
+      url = URL.createObjectURL(new Blob([bin], { type: j.jenis }));
+    } else { // nota lama yang masih di Supabase
+      const { data, error } = await db.storage.from('nota').createSignedUrl(path, 300);
+      if (error) throw error;
+      url = data.signedUrl;
+    }
+    if (w) w.location = url; else location.href = url;
+  } catch (e) { if (w) w.close(); alert('Gagal membuka nota: ' + e.message); }
 }
 const tombolNota = p => p ? ` <button type="button" class="ak" onclick="lihatNota('${esc(p)}')">🧾 Nota</button>` : '';
 async function simpanPengeluaran() {
