@@ -509,6 +509,15 @@ body:not(.login-mode) header{background:#34548a;border-bottom:3px solid #ddc08c}
     <div class="form-group"><label>Kategori</label><select id="pmKategori"><option value="">Operasional</option></select></div>
     <div class="form-group"><label>Tanggal</label><input type="date" id="pmTgl"></div>
     <div class="form-group" id="pmLapakWrap"><label>Lapak</label><select id="pmLapak"></select></div>
+    <div class="form-group"><label>Foto Nota (opsional)</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="ak" onclick="$('pmKamera').click()">📷 Kamera</button>
+        <button type="button" class="ak" onclick="$('pmFile').click()">📁 Dari File</button>
+      </div>
+      <input type="file" id="pmKamera" accept="image/*" capture="environment" hidden onchange="pilihNota(this)">
+      <input type="file" id="pmFile" accept="image/*,application/pdf" hidden onchange="pilihNota(this)">
+      <div id="pmNotaInfo" style="margin-top:8px"></div>
+    </div>
     <div id="pmAlert"></div>
     <button type="button" class="btn btn-primary" id="pmBtn" onclick="simpanPengeluaran()">Simpan Pengeluaran</button>
   </div>
@@ -811,7 +820,7 @@ async function loadAjuan() {
   $('ajuanJudul').textContent = dir ? 'Menunggu Persetujuan' + (data && data.length ? ' (' + data.length + ')' : '') : 'Status Pengajuan';
   $('tblAjuan').innerHTML = error ? `<tr><td colspan="3" class="empty">Gagal memuat: ${esc(error.message)}</td></tr>`
     : !data.length ? '<tr><td colspan="3" class="empty">Tidak ada pengajuan</td></tr>'
-    : data.map(x => `<tr><td><b>${esc(x.keterangan || '-')}</b><br><small>${tglDMY(x.tanggal)} · ${esc(x.kategori || '-')} · ${esc(ln(x.lapak_id))}<br>${esc(x.diajukan_oleh)}</small></td><td style="white-space:nowrap">${rp(x.nominal)}</td><td>${dir
+    : data.map(x => `<tr><td><b>${esc(x.keterangan || '-')}</b><br><small>${tglDMY(x.tanggal)} · ${esc(x.kategori || '-')} · ${esc(ln(x.lapak_id))}<br>${esc(x.diajukan_oleh)}</small>${x.nota ? '<br>' + tombolNota(x.nota) : ''}</td><td style="white-space:nowrap">${rp(x.nominal)}</td><td>${dir
       ? `<div style="display:flex;gap:6px"><button class="ak ak-utama" onclick="putuskan(${x.id}, true)">Setujui</button><button class="ak ak-hapus" onclick="putuskan(${x.id}, false)">Tolak</button></div>`
       : { menunggu: '⏳ Menunggu', disetujui: '✅ Disetujui', ditolak: '❌ Ditolak' }[x.status]}</td></tr>`).join('');
 }
@@ -822,18 +831,57 @@ async function putuskan(id, setuju) {
   logAct((setuju ? 'Setujui' : 'Tolak') + ' pengeluaran #' + id);
   loadAjuan(); refreshLive();
 }
+let notaFile = null;
+function pilihNota(input) {
+  const f = input ? input.files[0] : null;
+  if (input) input.value = '';
+  if (f && f.size > 15 * 1024 * 1024) { alert('File terlalu besar (maksimal 15 MB)'); return; }
+  notaFile = f;
+  const img = $('pmNotaInfo').querySelector('img'); if (img) URL.revokeObjectURL(img.src);
+  $('pmNotaInfo').innerHTML = f ? `${f.type.startsWith('image/') ? `<img src="${URL.createObjectURL(f)}" alt="Pratinjau nota" style="max-width:160px;max-height:160px;border-radius:8px;display:block;margin-bottom:6px">` : ''}<small>${esc(f.name)}</small> <button type="button" class="ak ak-hapus" onclick="pilihNota(null)">Buang</button>` : '';
+}
+// foto dikecilkan dulu supaya hemat kuota dan penyimpanan
+async function kecilkan(f) {
+  if (!f.type.startsWith('image/')) return f;
+  try {
+    const bm = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(bm.width, bm.height)), c = document.createElement('canvas');
+    c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k);
+    c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+    return await new Promise(ok => c.toBlob(b => ok(b || f), 'image/jpeg', 0.8));
+  } catch (e) { return f; }
+}
+async function unggahNota() {
+  const isi = await kecilkan(notaFile), jenis = isi.type || notaFile.type;
+  const ext = jenis === 'application/pdf' ? 'pdf' : (jenis.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+  const path = fd(new Date()).slice(0, 7) + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext;
+  const { error } = await db.storage.from('nota').upload(path, isi, { contentType: jenis });
+  if (error) throw error;
+  return path;
+}
+async function lihatNota(path) {
+  const w = window.open('', '_blank');
+  const { data, error } = await db.storage.from('nota').createSignedUrl(path, 300);
+  if (error) { if (w) w.close(); alert('Gagal membuka nota: ' + error.message); return; }
+  if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
+}
+const tombolNota = p => p ? ` <button type="button" class="ak" onclick="lihatNota('${esc(p)}')">🧾 Nota</button>` : '';
 async function simpanPengeluaran() {
   const ket = $('pmKet').value.trim(), nominal = parseInt($('pmNominal').value, 10), tanggal = $('pmTgl').value;
   if (!ket || !(nominal > 0) || !tanggal) { note('pmAlert', 'Isi keterangan, nominal, dan tanggal dulu', false); return; }
   $('pmBtn').disabled = true;
-  const { error } = await db.from('kas').insert({ jenis: 'keluar', keterangan: ket, nominal, tanggal,
+  let nota = null;
+  if (notaFile) {
+    try { nota = await unggahNota(); }
+    catch (e) { $('pmBtn').disabled = false; note('pmAlert', 'Foto nota gagal diunggah: ' + e.message, false); return; }
+  }
+  const { error } = await db.from('kas').insert({ ...(nota ? { nota } : {}), jenis: 'keluar', keterangan: ket, nominal, tanggal,
     kategori: $('pmKategori').value.trim() || 'Operasional', lapak_id: currentLapak || parseInt($('pmLapak').value) || null });
   $('pmBtn').disabled = false;
   if (error) { note('pmAlert', 'Gagal: ' + error.message, false); return; }
   logAct('Pengeluaran manual: ' + ket + ' Rp ' + nominal);
   $('pmKet').value = ''; $('pmNominal').value = ''; $('pmKategori').selectedIndex = 0;
   note('pmAlert', currentRole === 'director' ? 'Pengeluaran tersimpan' : 'Terkirim, menunggu persetujuan Director', true);
-  loadAjuan(); refreshLive();
+  pilihNota(null); loadAjuan(); refreshLive();
 }
 
 // ============ ROLE ============
@@ -1346,7 +1394,7 @@ async function ambilRiwayat() {
   const fees = await ambilFee(a, b);
   const r = [], seen = new Set();
   (tq.data || []).filter(x => x.status_bayar !== 'belum').forEach(x => r.push({ id: x.id, src: 'transaksi', tgl: x.tgl_bayar || x.tgl_masuk, lapak: x.lapak_id, jenis: 'Masuk', kategori: 'Treatment', diskon: x.diskon || 0, ket: (x.customer || '') + ' - ' + (x.nama_produk || ''), nominal: x.total || 0, order: (x.no_invoice ? (seen.has(x.no_invoice) ? 0 : (seen.add(x.no_invoice), 1)) : 1) }));
-  (k.data || []).forEach(x => r.push({ id: x.id, src: 'kas', tgl: x.tanggal, lapak: x.lapak_id, jenis: x.jenis === 'masuk' ? 'Masuk' : 'Keluar', kategori: x.kategori || '-', ket: x.keterangan || '', nominal: x.nominal || 0 }));
+  (k.data || []).forEach(x => r.push({ id: x.id, src: 'kas', tgl: x.tanggal, lapak: x.lapak_id, jenis: x.jenis === 'masuk' ? 'Masuk' : 'Keluar', kategori: x.kategori || '-', ket: x.keterangan || '', nota: x.nota, nominal: x.nominal || 0 }));
   (g.data || []).forEach(x => r.push({ id: x.id, src: 'gaji', tgl: x.tgl_bayar, lapak: x.lapak_id, jenis: 'Keluar', kategori: 'Gaji', ket: 'Gaji ' + x.nama + ' (' + x.periode + ')' + (x.fee_otomatis ? ' - di luar fee, fee dicatat otomatis' : ''), nominal: gajiNonFee(x) }));
   fees.forEach(x => r.push({ tgl: x.tgl, lapak: x.lapak_id, jenis: 'Keluar', kategori: 'Fee Teknisi', ket: x.teknisi + ' · ' + (x.no_invoice || '#' + x.id) + ' · ' + (x.nama_produk || '') + (x.prioritas ? ' ⚡' : ''), nominal: x.fee }));
   return r.sort((p, q) => p.tgl < q.tgl ? 1 : -1);
@@ -1420,7 +1468,7 @@ async function loadKas() {
   refreshRangeText();
   const { semua, r } = await dataLaporan();
   $('ringkasRiwayat').innerHTML = ringkasan(semua).map(([n, v]) => `<div style="display:flex;justify-content:space-between;padding:4px 0"><span>${n}</span><b>${rp(v)}</b></div>`).join('');
-  $('tblKas').innerHTML = r.length ? r.map(x => `<tr><td style="white-space:nowrap">${tglDMY(x.tgl)}</td><td>${ln(x.lapak)}</td><td><span class="badge ${x.jenis === 'Masuk' ? 'badge-selesai' : 'badge-proses'}">${x.jenis}</span></td><td>${x.kategori}</td><td>${x.ket}</td><td>${rp(x.nominal)}</td><td>${currentRole === 'director' && x.id ? `<button class="btn btn-danger" onclick="hapusRiwayat('${x.src}', ${x.id})">🗑️ Hapus</button>` : ''}</td></tr>`).join('')
+  $('tblKas').innerHTML = r.length ? r.map(x => `<tr><td style="white-space:nowrap">${tglDMY(x.tgl)}</td><td>${ln(x.lapak)}</td><td><span class="badge ${x.jenis === 'Masuk' ? 'badge-selesai' : 'badge-proses'}">${x.jenis}</span></td><td>${x.kategori}</td><td>${x.ket}${tombolNota(x.nota)}</td><td>${rp(x.nominal)}</td><td>${currentRole === 'director' && x.id ? `<button class="btn btn-danger" onclick="hapusRiwayat('${x.src}', ${x.id})">🗑️ Hapus</button>` : ''}</td></tr>`).join('')
     : '<tr><td colspan="7" class="empty">Tidak ada transaksi pada periode ini</td></tr>';
 }
 
