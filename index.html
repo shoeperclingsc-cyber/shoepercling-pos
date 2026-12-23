@@ -856,7 +856,7 @@ async function kecilkan(f) {
   } catch (e) { return f; }
 }
 // Foto nota disimpan di Google Drive lewat Apps Script (tempel URL /exec di sini)
-const DRIVE_URL = 'https://script.google.com/macros/s/AKfycbzh8jGtGDmUzQ5ne_jVRxmy3zKkyp7D8_ydYCFN8avIqS8CJdrgCs35CCzmooHP5SxyGg/exec';
+const DRIVE_URL = 'https://script.google.com/macros/s/AKfycbxUvCqNJPxvi7I_7HIu4jG6O0Hsy8PT0JhsR5mkfyBcI1HrwildthS4B-r_0JltF9pUPg/exec';
 async function panggilDrive(data) {
   const { data: s } = await db.auth.getSession();
   if (!s.session) throw new Error('Sesi login habis, silakan login ulang');
