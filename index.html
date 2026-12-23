@@ -829,6 +829,11 @@ async function putuskan(id, setuju) {
   const { error } = await db.rpc('putuskan_pengeluaran', { p_id: id, p_setuju: setuju });
   if (error) { alert('Gagal: ' + error.message); return; }
   logAct((setuju ? 'Setujui' : 'Tolak') + ' pengeluaran #' + id);
+  try {
+    const r = await db.from('kas').select('nota').eq('id', id).single();
+    if (r.error) throw r.error;
+    await panggilDrive({ aksi: 'status', id: refSheet(id, r.data.nota), status: setuju ? 'Disetujui' : 'Ditolak' });
+  } catch (e) { alert('Keputusan tersimpan, tapi spreadsheet gagal diperbarui: ' + e.message); }
   loadAjuan(); refreshLive();
 }
 let notaFile = null;
@@ -851,7 +856,7 @@ async function kecilkan(f) {
   } catch (e) { return f; }
 }
 // Foto nota disimpan di Google Drive lewat Apps Script (tempel URL /exec di sini)
-const DRIVE_URL = 'https://script.google.com/macros/s/AKfycbwQ5ENQSWUNQt3P91zu_ZZcWsuxKp_q2zodY5Jhahw2w86rea_cj_CFYESqEAfF-yHqwg/exec';
+const DRIVE_URL = 'https://script.google.com/macros/s/AKfycbzh8jGtGDmUzQ5ne_jVRxmy3zKkyp7D8_ydYCFN8avIqS8CJdrgCs35CCzmooHP5SxyGg/exec';
 async function panggilDrive(data) {
   const { data: s } = await db.auth.getSession();
   if (!s.session) throw new Error('Sesi login habis, silakan login ulang');
@@ -884,6 +889,8 @@ async function lihatNota(path) {
   } catch (e) { if (w) w.close(); alert('Gagal membuka nota: ' + e.message); }
 }
 const tombolNota = p => p ? ` <button type="button" class="ak" onclick="lihatNota('${esc(p)}')">🧾 Nota</button>` : '';
+// penanda baris di spreadsheet: ID foto di Drive, atau nomor kas kalau tanpa foto
+const refSheet = (id, nota) => nota && nota.startsWith('gd:') ? nota.slice(3) : 'kas-' + id;
 async function simpanPengeluaran() {
   const ket = $('pmKet').value.trim(), nominal = parseInt($('pmNominal').value, 10), tanggal = $('pmTgl').value;
   if (!ket || !(nominal > 0) || !tanggal) { note('pmAlert', 'Isi keterangan, nominal, dan tanggal dulu', false); return; }
@@ -893,13 +900,19 @@ async function simpanPengeluaran() {
     try { nota = await unggahNota(); }
     catch (e) { $('pmBtn').disabled = false; note('pmAlert', 'Foto nota gagal diunggah: ' + e.message, false); return; }
   }
-  const { error } = await db.from('kas').insert({ ...(nota ? { nota } : {}), jenis: 'keluar', keterangan: ket, nominal, tanggal,
-    kategori: $('pmKategori').value.trim() || 'Operasional', lapak_id: currentLapak || parseInt($('pmLapak').value) || null });
+  const { data: baru, error } = await db.from('kas').insert({ ...(nota ? { nota } : {}), jenis: 'keluar', keterangan: ket, nominal, tanggal,
+    kategori: $('pmKategori').value.trim() || 'Operasional', lapak_id: currentLapak || parseInt($('pmLapak').value) || null }).select().single();
+  if (error) { $('pmBtn').disabled = false; note('pmAlert', 'Gagal: ' + error.message, false); return; }
+  let gagalSheet = '';
+  try {
+    await panggilDrive({ aksi: 'catat', id: refSheet(baru.id, baru.nota), tanggal, lapak: ln(baru.lapak_id), kategori: baru.kategori, keterangan: ket, nominal,
+      oleh: baru.diajukan_oleh || currentUser.email, status: { disetujui: 'Disetujui', ditolak: 'Ditolak' }[baru.status] || 'Menunggu' });
+  } catch (e) { gagalSheet = e.message; }
   $('pmBtn').disabled = false;
-  if (error) { note('pmAlert', 'Gagal: ' + error.message, false); return; }
   logAct('Pengeluaran manual: ' + ket + ' Rp ' + nominal);
   $('pmKet').value = ''; $('pmNominal').value = ''; $('pmKategori').selectedIndex = 0;
   note('pmAlert', currentRole === 'director' ? 'Pengeluaran tersimpan' : 'Terkirim, menunggu persetujuan Director', true);
+  if (gagalSheet) alert('Pengeluaran tersimpan, tapi belum masuk spreadsheet: ' + gagalSheet + '. Jangan diinput ulang.');
   pilihNota(null); loadAjuan(); refreshLive();
 }
 
