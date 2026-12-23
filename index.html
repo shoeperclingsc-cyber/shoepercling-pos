@@ -510,6 +510,10 @@ body:not(.login-mode) header{background:#111c36;border-bottom:3px solid #ddc08c}
     <div id="pmAlert"></div>
     <button type="button" class="btn btn-primary" id="pmBtn" onclick="simpanPengeluaran()">Simpan Pengeluaran</button>
   </div>
+  <div class="card">
+    <div class="ctitle" id="ajuanJudul">Pengajuan Pengeluaran</div>
+    <div class="tbl-wrap"><table><thead><tr><th>Pengajuan</th><th>Nominal</th><th>Status</th></tr></thead><tbody id="tblAjuan"></tbody></table></div>
+  </div>
   </div>
 
   <!-- TAB LAPORAN (BERANDA) -->
@@ -796,6 +800,26 @@ async function siapkanFormKeluar() {
   $('pmKategori').replaceChildren(...nama.map(n => new Option(n, n)));
   if (nama.includes(kat)) $('pmKategori').value = kat;
 }
+// pengeluaran selain dari Director baru dihitung setelah disetujui
+async function loadAjuan() {
+  const dir = currentRole === 'director';
+  let q = db.from('kas').select('*').in('status', dir ? ['menunggu'] : ['menunggu', 'disetujui', 'ditolak']).not('diajukan_oleh', 'is', null).order('id', { ascending: false }).limit(30);
+  if (currentLapak) q = q.eq('lapak_id', currentLapak);
+  const { data, error } = await q;
+  $('ajuanJudul').textContent = dir ? 'Menunggu Persetujuan' + (data && data.length ? ' (' + data.length + ')' : '') : 'Status Pengajuan';
+  $('tblAjuan').innerHTML = error ? `<tr><td colspan="3" class="empty">Gagal memuat: ${esc(error.message)}</td></tr>`
+    : !data.length ? '<tr><td colspan="3" class="empty">Tidak ada pengajuan</td></tr>'
+    : data.map(x => `<tr><td><b>${esc(x.keterangan || '-')}</b><br><small>${tglDMY(x.tanggal)} · ${esc(x.kategori || '-')} · ${esc(ln(x.lapak_id))}<br>${esc(x.diajukan_oleh)}</small></td><td style="white-space:nowrap">${rp(x.nominal)}</td><td>${dir
+      ? `<div style="display:flex;gap:6px"><button class="ak ak-utama" onclick="putuskan(${x.id}, true)">Setujui</button><button class="ak ak-hapus" onclick="putuskan(${x.id}, false)">Tolak</button></div>`
+      : { menunggu: '⏳ Menunggu', disetujui: '✅ Disetujui', ditolak: '❌ Ditolak' }[x.status]}</td></tr>`).join('');
+}
+async function putuskan(id, setuju) {
+  if (!confirm((setuju ? 'Setujui' : 'Tolak') + ' pengeluaran ini?')) return;
+  const { error } = await db.rpc('putuskan_pengeluaran', { p_id: id, p_setuju: setuju });
+  if (error) { alert('Gagal: ' + error.message); return; }
+  logAct((setuju ? 'Setujui' : 'Tolak') + ' pengeluaran #' + id);
+  loadAjuan(); refreshLive();
+}
 async function simpanPengeluaran() {
   const ket = $('pmKet').value.trim(), nominal = parseInt($('pmNominal').value, 10), tanggal = $('pmTgl').value;
   if (!ket || !(nominal > 0) || !tanggal) { note('pmAlert', 'Isi keterangan, nominal, dan tanggal dulu', false); return; }
@@ -806,8 +830,8 @@ async function simpanPengeluaran() {
   if (error) { note('pmAlert', 'Gagal: ' + error.message, false); return; }
   logAct('Pengeluaran manual: ' + ket + ' Rp ' + nominal);
   $('pmKet').value = ''; $('pmNominal').value = ''; $('pmKategori').selectedIndex = 0;
-  note('pmAlert', 'Pengeluaran tersimpan', true);
-  refreshLive();
+  note('pmAlert', currentRole === 'director' ? 'Pengeluaran tersimpan' : 'Terkirim, menunggu persetujuan Director', true);
+  loadAjuan(); refreshLive();
 }
 
 // ============ ROLE ============
@@ -966,7 +990,7 @@ function switchTab(name, btn) {
   if (name === 'layanan') loadLayanan();
   document.getElementById('periodBar').style.display = (name === 'laporan' || name === 'transaksi') ? 'flex' : 'none';
   tabAktif = name;
-  if (name === 'pengeluaran') siapkanFormKeluar();
+  if (name === 'pengeluaran') { siapkanFormKeluar(); loadAjuan(); }
   document.querySelector('.tabs').classList.remove('open'); $('scrim').classList.remove('open');
   $('statsKasir').style.display = (name === 'kasir' || name === 'riwayat') ? '' : 'none';
   if (name === 'laporan') loadLaporan();
@@ -1315,7 +1339,7 @@ async function ambilRiwayat() {
   let tq = await f(db.from('transaksi').select('*').or(`and(tgl_bayar.gte.${a},tgl_bayar.lte.${b}),and(tgl_bayar.is.null,tgl_masuk.gte.${a},tgl_masuk.lte.${b})`));
   if (tq.error) tq = await f(db.from('transaksi').select('*').gte('tgl_masuk', a).lte('tgl_masuk', b));
   const [k, g] = await Promise.all([
-    f(db.from('kas').select('*').gte('tanggal', a).lte('tanggal', b)),
+    f(db.from('kas').select('*').eq('status', 'disetujui').gte('tanggal', a).lte('tanggal', b)),
     f(db.from('gaji').select('*').gte('tgl_bayar', a).lte('tgl_bayar', b))]);
   const fees = await ambilFee(a, b);
   const r = [], seen = new Set();
@@ -1331,7 +1355,7 @@ const jml = (r, j) => r.filter(x => x.jenis === j).reduce((s, x) => s + x.nomina
 async function loadLaporan() {
   refreshRangeText(); loadOps();
   const lf = currentLapak || $('lapFilter').value, f = q => lf ? q.eq('lapak_id', lf) : q;
-  const [r, t, k, g, fa] = await Promise.all([ambilRiwayat(), f(db.from('transaksi').select('total,status_bayar')), f(db.from('kas').select('jenis,nominal')), f(db.from('gaji').select('*')), ambilFee(null, null)]);
+  const [r, t, k, g, fa] = await Promise.all([ambilRiwayat(), f(db.from('transaksi').select('total,status_bayar')), f(db.from('kas').select('jenis,nominal').eq('status', 'disetujui')), f(db.from('gaji').select('*')), ambilFee(null, null)]);
   const kd = k.data || [], sm = x => (x.data || []).reduce((s, y) => s + (y.total || 0), 0);
   const tm = sm({ data: (t.data || []).filter(y => y.status_bayar !== 'belum') }) + kd.filter(x => x.jenis === 'masuk').reduce((s, x) => s + x.nominal, 0);
   const tk = kd.filter(x => x.jenis === 'keluar').reduce((s, x) => s + x.nominal, 0) + (g.data || []).reduce((s, x) => s + gajiNonFee(x), 0) + fa.reduce((s, x) => s + x.fee, 0);
