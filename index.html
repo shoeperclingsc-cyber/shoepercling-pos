@@ -352,6 +352,7 @@
   .tabs .brand-s b, .tabs .brand-s small { grid-column: 2; margin: 0 !important; }
   .tabs .brand-s .role-chip { grid-column: 1 / 3; margin-top: 10px; }
   .tabs .brand-s .role-chip { background: #273e8c !important; color: #fff !important; border-color: #273e8c !important; }
+  .card:has(#riwayatAlert), .panel:has(#riwayatAlert) { overflow-x: auto; }
 </style>
 </head>
 <body>
@@ -1109,6 +1110,19 @@ async function loadStats() {
 }
 
 // ============ RIWAYAT ============
+async function editDiskon(id) {
+  const t = riwayatMap[id]; if (!t) return;
+  const lama = t.diskon || 0, penuh = (t.total || 0) + lama;
+  const isian = prompt('Diskon untuk ' + (t.no_invoice || '') + ' - ' + (t.nama_produk || '') + '\nHarga sebelum diskon: Rp ' + formatRp(penuh) + '\nIsi total diskon (Rp):', lama);
+  if (isian === null) return;
+  const baru = parseInt(isian.replace(/\D/g, '') || '0', 10);
+  if (isian.trim().startsWith('-') || baru > penuh) { alert('Diskon harus antara 0 dan ' + formatRp(penuh)); return; }
+  if (baru === lama || !confirm('Diskon Rp ' + formatRp(baru) + '\nTotal jadi Rp ' + formatRp(penuh - baru) + (t.status_bayar === 'belum' ? '' : '\n\nOrder ini SUDAH LUNAS, laporan keuangan ikut berubah.') + '\n\nSimpan?')) return;
+  const { data, error } = await db.from('transaksi').update({ diskon: baru, total: penuh - baru }).eq('id', id).select('id');
+  if (error || !data || !data.length) { alert('Gagal menyimpan: ' + (error ? error.message : 'akun ini tidak diizinkan mengubah data')); return; }
+  logAct('Edit diskon ' + (t.no_invoice || '#' + id) + ': Rp ' + formatRp(lama) + ' → Rp ' + formatRp(baru));
+  loadRiwayat();
+}
 async function loadRiwayat() {
   const { data, error } = await fl(db.from('transaksi').select('*').order('id', { ascending: false }).limit(50));
   const tbl = document.getElementById('tblRiwayat');
@@ -1134,7 +1148,7 @@ async function loadRiwayat() {
       <td>${t.tgl_keluar || '-'}</td>
       <td><span class="badge ${['selesai', 'diambil'].includes(t.status) ? 'badge-selesai' : 'badge-proses'}">${t.status || 'proses'}</span><br>${t.status_bayar === 'belum' ? '<span class="sb s-bayar">⏳ BELUM LUNAS</span>' : '<span class="sb s-lunas">✅ LUNAS</span>'}</td>
       <td>${(ROLES[currentRole] || ROLES.kasir).canFinish && !['selesai', 'diambil'].includes(t.status)
-        ? `<button class="btn btn-success" onclick="tandaiSelesai(${t.id})">Selesai</button>` : ''} <button class="btn btn-green btn-sm" onclick="kirimWa(riwayatMap[${t.id}])">📲 Nota</button>${currentRole === 'director' ? ` <button class="btn btn-danger" onclick="hapusRiwayat('transaksi', ${t.id})">🗑️ Hapus</button>` : ''}</td>
+        ? `<button class="btn btn-success" onclick="tandaiSelesai(${t.id})">Selesai</button>` : ''} <button class="btn btn-green btn-sm" onclick="kirimWa(riwayatMap[${t.id}])">📲 Nota</button> <button class="btn btn-primary btn-sm" onclick="editDiskon(${t.id})">✏️ Diskon</button>${currentRole === 'director' ? ` <button class="btn btn-danger" onclick="hapusRiwayat('transaksi', ${t.id})">🗑️ Hapus</button>` : ''}</td>
     </tr>
   `).join('');
 }
@@ -1585,12 +1599,18 @@ async function ubahStatus(id, key, nama) {
 
 async function tandaiLunas(id) {
   const x = antriData.find(r => r.id === id); if (!x || x.status_bayar !== 'belum') return;
-  if (!confirm('Tandai ' + (x.no_invoice || '') + ' sebagai LUNAS (Rp ' + formatRp(x.total || 0) + ')? Nominal ini akan masuk laporan keuangan hari ini.')) return;
+  const isian = prompt('Diskon tambahan untuk ' + (x.no_invoice || '') + ' - ' + (x.nama_produk || '') + ' (Rp). Isi 0 kalau tidak ada.', '0');
+  if (isian === null) return;
+  const potong = parseInt(isian.replace(/\D/g, '') || '0', 10);
+  if (isian.trim().startsWith('-') || potong > (x.total || 0)) { alert('Diskon harus antara 0 dan ' + formatRp(x.total || 0)); return; }
+  const akhir = (x.total || 0) - potong;
+  if (!confirm((potong ? 'Diskon Rp ' + formatRp(potong) + '\n' : '') + 'Yang harus dibayar: Rp ' + formatRp(akhir) + '\n\nTandai LUNAS?')) return;
   const upd = { status_bayar: 'lunas', tgl_bayar: fd(new Date()) };
+  if (potong) { upd.total = akhir; upd.diskon = (x.diskon || 0) + potong; }
   let { error } = await db.from('transaksi').update(upd).eq('id', id);
   if (error && /tgl_bayar/.test(error.message)) { delete upd.tgl_bayar; ({ error } = await db.from('transaksi').update(upd).eq('id', id)); }
   if (error) { alert('Gagal: ' + error.message); return; }
-  Object.assign(x, upd); logAct('Lunas ' + (x.no_invoice || '#' + id));
+  Object.assign(x, upd); logAct('Lunas ' + (x.no_invoice || '#' + id) + (potong ? ' (diskon Rp ' + formatRp(potong) + ')' : ''));
   renderAntrian(); bukaDetail(id);
 }
 
