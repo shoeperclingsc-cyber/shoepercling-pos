@@ -1403,67 +1403,114 @@ function ringkasan(r) {
   const m = tot('masuk'), keluar = jml(r, 'Keluar');
   return [['Total Masuk', m], ['Fee Karyawan', tot('fee')], ['Pengeluaran Manual', tot('manual')], ['Gaji', tot('gaji')], ['Total Keluar', keluar], ['Laba Bersih', m - keluar]];
 }
+function totalLaporan(semua, r, k) {
+  if (k !== 'semua') return [['Total ' + JENIS_LAPORAN[k][0], r.reduce((s, x) => s + x.nominal, 0)]];
+  const t = ringkasan(semua), ambil = nm => (t.find(([n]) => n === nm) || [0, 0])[1];
+  const diskon = r.reduce((s, x) => s + (x.diskon || 0), 0);
+  return [['Total Masuk' + (diskon ? ' (diskon ' + rp(diskon) + ')' : ''), ambil('Total Masuk')], ['Total Pengeluaran', ambil('Total Keluar')], ['Laba Bersih', ambil('Laba Bersih')]];
+}
 async function dataLaporan() {
   const semua = await ambilRiwayat(), k = $('rwJenis').value, [judul, cocok] = JENIS_LAPORAN[k], r = semua.filter(cocok);
-  const total = k === 'semua' ? ringkasan(semua) : [['Total ' + judul, r.reduce((s, x) => s + x.nominal, 0)]];
-  if (k === 'semua') {
-    const diskon = r.reduce((s, x) => s + (x.diskon || 0), 0), masuk = (total.find(([n]) => n === 'Total Masuk') || [0, 0])[1];
-    const ambil = nm => (total.find(([x]) => x === nm) || [0, 0])[1];
-    return { semua, r, judul, total: [['Total Masuk' + (diskon ? ' (diskon ' + rp(diskon) + ')' : ''), masuk], ['Total Pengeluaran', ambil('Total Keluar')], ['Laba Bersih', ambil('Laba Bersih')]] };
-  }
-  return { semua, r, judul, total };
+  return { semua, r, k, judul, total: totalLaporan(semua, r, k) };
+}
+// satu bagian per lapak; lapak baru otomatis ikut karena daftarnya diambil ulang
+async function kelompokLapak(semua, r, k) {
+  const lf = currentLapak || $('lapFilter').value;
+  const { data, error } = await db.from('lapak').select('*').order('nama');
+  if (!error) lapakList = data || [];
+  const dipilih = lapakList.filter(l => !lf || String(l.id) === String(lf)).sort((p, q) => p.nama.localeCompare(q.nama, 'id', { numeric: true }));
+  const buat = (nama, cocok) => { const s = semua.filter(cocok), baris = r.filter(cocok); return { nama, r: baris, semua: s, total: totalLaporan(s, baris, k) }; };
+  const grup = dipilih.map(l => buat(l.nama, x => String(x.lapak) === String(l.id)));
+  const lain = buat('Tanpa lapak', x => !lapakList.some(l => String(l.id) === String(x.lapak)));
+  if (lain.r.length) grup.push(lain);
+  return grup;
+}
+function rekapLapak(grup, k, judul) {
+  const jumlah = (g, nm) => (ringkasan(g.semua).find(([n]) => n === nm) || [0, 0])[1];
+  const kolom = k === 'semua' ? ['Total Masuk', 'Total Keluar', 'Laba Bersih'] : [judul];
+  const isi = grup.map(g => [g.nama, ...(k === 'semua' ? kolom.map(n => jumlah(g, n)) : [g.total[0][1]])]);
+  const akhir = ['TOTAL', ...kolom.map((_, i) => isi.reduce((s, b) => s + b[i + 1], 0))];
+  return { kepala: ['Lapak', ...kolom], isi, akhir };
 }
 
 // ---- Export ----
 async function exportExcel() {
   if (!window.ExcelJS) { alert('Komponen Excel belum termuat. Cek internet lalu refresh.'); return; }
-  const { r, judul, total } = await dataLaporan(), [a, b, p] = rentang(), lf = $('lapFilter').value || currentLapak;
+  const { semua, r, k, judul } = await dataLaporan(), [a, b, p] = rentang(), grup = await kelompokLapak(semua, r, k);
   const tgl = s => s ? s.split('-').reverse().join('/') : '-';
   const bersih = t => String(t || '').replace(/⚡/g, '(Prioritas)');
-  const navy = 'FF273E8C', isi = c => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: c } });
+  const navy = 'FF111C36', isi = c => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: c } });
   const tipis = { style: 'thin', color: { argb: 'FFCBD5E1' } }, kotak = { top: tipis, left: tipis, bottom: tipis, right: tipis };
-  const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Laporan', { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }, views: [{ showGridLines: false }] });
-  ws.columns = [6, 14, 14, 10, 16, 46, 18].map(width => ({ width }));
-  [['ShoeperCling.SC', 18, navy], ['LAPORAN ' + judul.replace(/^Laporan /i, '').toUpperCase(), 13, 'FF1E293B'], ['Periode: ' + tgl(a) + ' - ' + tgl(b) + '   |   ' + (lf ? ln(lf) : 'Semua Lapak'), 10, 'FF64748B']]
-    .forEach(([teks, size, argb], i) => { ws.mergeCells(i + 1, 1, i + 1, 7); const c = ws.getCell(i + 1, 1); c.value = teks; c.font = { size, bold: i < 2, color: { argb } }; c.alignment = { horizontal: 'center', vertical: 'middle' }; ws.getRow(i + 1).height = size + 12; });
-  const baris = (nilai, gaya) => { const row = ws.addRow(nilai); row.eachCell({ includeEmpty: true }, (c, n) => { c.border = kotak; c.alignment = { vertical: 'middle', wrapText: true, horizontal: n <= 2 ? 'center' : n === 7 ? 'right' : 'left' }; if (n === 7) c.numFmt = '"Rp" #,##0'; gaya(c, n); }); return row; };
+  const wb = new ExcelJS.Workbook(), dipakai = [];
+  const lembar = (nama, lebar, label) => {
+  let dasar = nama.replace(/[\[\]:*?\/\\']/g, ' ').trim().slice(0, 28) || 'Lapak', unik = dasar;
+  for (let i = 2; dipakai.includes(unik.toLowerCase()); i++) unik = dasar + ' ' + i;
+  dipakai.push(unik.toLowerCase());
+  const ws = wb.addWorksheet(unik, { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }, views: [{ showGridLines: false }] });
+  ws.columns = lebar.map(width => ({ width }));
+  [['ShoeperCling.SC', 18, navy], ['LAPORAN ' + judul.replace(/^Laporan /i, '').toUpperCase(), 13, 'FF1E293B'], ['Periode: ' + tgl(a) + ' - ' + tgl(b) + '   |   ' + label, 10, 'FF64748B']]
+    .forEach(([teks, size, argb], i) => { ws.mergeCells(i + 1, 1, i + 1, lebar.length); const c = ws.getCell(i + 1, 1); c.value = teks; c.font = { size, bold: i < 2, color: { argb } }; c.alignment = { horizontal: 'center', vertical: 'middle' }; ws.getRow(i + 1).height = size + 12; });
   ws.addRow([]);
-  baris(['No', 'Tanggal', 'Lapak', 'Jenis', 'Kategori', 'Keterangan', 'Nominal'], c => { c.fill = isi(navy); c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.alignment = { horizontal: 'center', vertical: 'middle' }; }).height = 22;
-  r.forEach((x, i) => baris([i + 1, tgl(x.tgl), ln(x.lapak), x.jenis, x.kategori, bersih(x.ket), Number(x.nominal) || 0], c => { if (i % 2) c.fill = isi('FFF8FAFC'); }).height = 20);
-  total.forEach(([n, v]) => {
-    const row = baris([n.toUpperCase(), '', '', '', '', '', v], c => { const laba = n === 'Laba Bersih'; c.fill = isi(laba ? navy : 'FFE8EDFA'); c.font = { bold: true, size: laba ? 13 : 11, color: { argb: laba ? 'FFFFFFFF' : navy } }; });
-    ws.mergeCells(row.number, 1, row.number, 6); row.getCell(1).alignment = { horizontal: 'right', vertical: 'middle' }; row.height = 22;
+  return ws;
+  };
+  const garis = (c, rata) => { c.border = kotak; c.alignment = { vertical: 'middle', wrapText: true, horizontal: rata }; };
+  const kepala = (ws, nama) => { const row = ws.addRow(nama); row.eachCell(c => { garis(c, 'center'); c.fill = isi(navy); c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; }); row.height = 22; };
+  if (grup.length > 1) {
+    const x = rekapLapak(grup, k, judul), ws = lembar('Rekap', x.kepala.map((_, i) => i ? 20 : 24), 'Semua Lapak');
+    kepala(ws, x.kepala);
+    [...x.isi, x.akhir].forEach((v, i) => ws.addRow(v).eachCell((c, n) => { garis(c, n === 1 ? 'left' : 'right'); if (n > 1) c.numFmt = '"Rp" #,##0'; if (i === x.isi.length) c.font = { bold: true }; }));
+  }
+  (grup.length > 1 ? [{ nama: 'Semua Lapak', r, total: totalLaporan(semua, r, k) }, ...grup] : grup).forEach(g => {
+    const ws = lembar(g.nama, [6, 14, 14, 10, 16, 46, 18], g.nama);
+    const baris = (nilai, gaya) => { const row = ws.addRow(nilai); row.eachCell({ includeEmpty: true }, (c, n) => { garis(c, n <= 2 ? 'center' : n === 7 ? 'right' : 'left'); if (n === 7) c.numFmt = '"Rp" #,##0'; gaya(c, n); }); return row; };
+    kepala(ws, ['No', 'Tanggal', 'Lapak', 'Jenis', 'Kategori', 'Keterangan', 'Nominal']);
+    g.r.forEach((x, i) => baris([i + 1, tgl(x.tgl), ln(x.lapak), x.jenis, x.kategori, bersih(x.ket), Number(x.nominal) || 0], c => { if (i % 2) c.fill = isi('FFF8FAFC'); }).height = 20);
+    g.total.forEach(([n, v]) => {
+      const row = baris([n.toUpperCase(), '', '', '', '', '', v], c => { const laba = n === 'Laba Bersih'; c.fill = isi(laba ? navy : 'FFF1EBDF'); c.font = { bold: true, size: laba ? 13 : 11, color: { argb: laba ? 'FFFFFFFF' : navy } }; });
+      ws.mergeCells(row.number, 1, row.number, 6); row.getCell(1).alignment = { horizontal: 'right', vertical: 'middle' }; row.height = 22;
+    });
   });
   const url = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   const el = document.createElement('a'); el.href = url; el.download = `${judul.replace(/ /g, '_')}_${NAMA_PERIODE[p]}_${a}_${b}.xlsx`; el.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000); logAct('Export Excel ' + NAMA_PERIODE[p]);
 }
 async function exportPDF() {
-  const { r, judul, total } = await dataLaporan(), [a, b, p] = rentang(), { jsPDF } = window.jspdf, d = new jsPDF();
-  const navy = [39, 62, 140], abu = [100, 116, 139];
+  const { semua, r, k, judul } = await dataLaporan(), [a, b, p] = rentang(), grup = await kelompokLapak(semua, r, k), { jsPDF } = window.jspdf, d = new jsPDF();
+  const navy = [17, 28, 54], abu = [100, 116, 139];
   const tgl = s => s ? s.split('-').reverse().join('/') : '-';
   const bersih = t => String(t || '').replace(/⚡/g, '(Prioritas)').replace(/[^\x20-\x7E\u00A0-\u00FF]/g, '').trim();
-  const lf = $('lapFilter').value || currentLapak, logo = document.querySelector('.logo-judul');
-  if (logo) d.addImage(logo.src, 'PNG', 14, 10, 18, 18 * 208 / 240);
-  d.setFont('helvetica', 'bold'); d.setFontSize(18); d.setTextColor(...navy); d.text('ShoeperCling.SC', 36, 18);
-  d.setFont('helvetica', 'normal'); d.setFontSize(9); d.setTextColor(...abu); d.text('Good Day, Clean Shoes.', 36, 24);
-  d.setFont('helvetica', 'bold'); d.setFontSize(12); d.setTextColor(30, 41, 59); d.text('LAPORAN ' + judul.replace(/^Laporan /i, '').toUpperCase(), 196, 17, { align: 'right' });
-  d.setFont('helvetica', 'normal'); d.setFontSize(9); d.setTextColor(...abu);
-  d.text('Periode: ' + tgl(a) + ' - ' + tgl(b), 196, 23, { align: 'right' });
-  d.text(lf ? ln(lf) : 'Semua Lapak', 196, 28, { align: 'right' });
-  d.setDrawColor(...navy); d.setLineWidth(0.8); d.line(14, 32, 196, 32);
-  const ringkas = total;
-  d.autoTable({ startY: 38, theme: 'grid', margin: { left: 14, right: 14, bottom: 18 },
-    head: [['No', 'Tanggal', 'Lapak', 'Jenis', 'Kategori', 'Keterangan', 'Nominal']],
-    body: r.map((x, i) => [i + 1, tgl(x.tgl), ln(x.lapak), x.jenis, x.kategori, bersih(x.ket), rp(x.nominal)]),
-    foot: ringkas.map(([n, v]) => [{ content: n.toUpperCase(), colSpan: 6, styles: { halign: 'right' } }, { content: rp(v), styles: { halign: 'right' } }]),
-    showFoot: 'lastPage',
-    didParseCell: c => { if (c.section === 'foot' && ringkas[c.row.index][0] === 'Laba Bersih') { c.cell.styles.fillColor = navy; c.cell.styles.textColor = 255; c.cell.styles.fontSize = 12; } },
-    styles: { fontSize: 9, cellPadding: 2.5, lineColor: [226, 232, 240], lineWidth: 0.2, textColor: [30, 41, 59] },
-    headStyles: { fillColor: navy, textColor: 255, fontStyle: 'bold', halign: 'center' },
-    alternateRowStyles: { fillColor: [248, 250, 252] },
-    footStyles: { fillColor: [232, 237, 250], textColor: navy, fontStyle: 'bold', fontSize: 10 },
-    columnStyles: { 0: { halign: 'center', cellWidth: 10 }, 1: { cellWidth: 22 }, 6: { halign: 'right', cellWidth: 26 } } });
+  const logo = document.querySelector('.logo-judul');
+  const kop = label => {
+    if (logo) d.addImage(logo.src, 'PNG', 14, 10, 18, 18 * 208 / 240);
+    d.setFont('helvetica', 'bold'); d.setFontSize(18); d.setTextColor(...navy); d.text('ShoeperCling.SC', 36, 18);
+    d.setFont('helvetica', 'normal'); d.setFontSize(9); d.setTextColor(...abu); d.text('Good Day, Clean Shoes.', 36, 24);
+    d.setFont('helvetica', 'bold'); d.setFontSize(12); d.setTextColor(30, 41, 59); d.text('LAPORAN ' + judul.replace(/^Laporan /i, '').toUpperCase(), 196, 17, { align: 'right' });
+    d.setFont('helvetica', 'normal'); d.setFontSize(9); d.setTextColor(...abu);
+    d.text('Periode: ' + tgl(a) + ' - ' + tgl(b), 196, 23, { align: 'right' });
+    d.text(label, 196, 28, { align: 'right' });
+    d.setDrawColor(...navy); d.setLineWidth(0.8); d.line(14, 32, 196, 32);
+  };
+  if (grup.length > 1) {
+    const x = rekapLapak(grup, k, judul), tampil = v => v.map((c, i) => i ? rp(c) : c);
+    kop('Rekap Semua Lapak');
+    d.autoTable({ startY: 38, theme: 'grid', head: [x.kepala], body: x.isi.map(tampil), foot: [tampil(x.akhir)], showFoot: 'lastPage', headStyles: { fillColor: navy, textColor: 255 }, footStyles: { fillColor: [241, 235, 223], textColor: navy } });
+  }
+  (grup.length > 1 ? [{ nama: 'Semua Lapak', r, total: totalLaporan(semua, r, k) }, ...grup] : grup).forEach((g, urut) => {
+    if (grup.length > 1 || urut) d.addPage();
+    kop(g.nama);
+    const ringkas = g.total;
+    d.autoTable({ startY: 38, theme: 'grid', margin: { left: 14, right: 14, bottom: 18 },
+      head: [['No', 'Tanggal', 'Lapak', 'Jenis', 'Kategori', 'Keterangan', 'Nominal']],
+      body: g.r.map((x, i) => [i + 1, tgl(x.tgl), ln(x.lapak), x.jenis, x.kategori, bersih(x.ket), rp(x.nominal)]),
+      foot: ringkas.map(([n, v]) => [{ content: n.toUpperCase(), colSpan: 6, styles: { halign: 'right' } }, { content: rp(v), styles: { halign: 'right' } }]),
+      showFoot: 'lastPage',
+      didParseCell: c => { if (c.section === 'foot' && ringkas[c.row.index][0] === 'Laba Bersih') { c.cell.styles.fillColor = navy; c.cell.styles.textColor = 255; c.cell.styles.fontSize = 12; } },
+      styles: { fontSize: 9, cellPadding: 2.5, lineColor: [226, 232, 240], lineWidth: 0.2, textColor: [30, 41, 59] },
+      headStyles: { fillColor: navy, textColor: 255, fontStyle: 'bold', halign: 'center' },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+      footStyles: { fillColor: [241, 235, 223], textColor: navy, fontStyle: 'bold', fontSize: 10 },
+      columnStyles: { 0: { halign: 'center', cellWidth: 10 }, 1: { cellWidth: 22 }, 6: { halign: 'right', cellWidth: 26 } } });
+  });
   const n = d.internal.getNumberOfPages(), cetak = new Date().toLocaleString('id-ID');
   for (let i = 1; i <= n; i++) {
     d.setPage(i); d.setFontSize(8); d.setTextColor(...abu);
