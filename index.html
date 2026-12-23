@@ -356,6 +356,50 @@
   .tabs .brand-s .role-chip { background: #273e8c !important; color: #fff !important; border-color: #273e8c !important; }
   .card:has(#riwayatAlert), .panel:has(#riwayatAlert) { overflow-x: auto; }
 </style>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style media="screen">
+/* ===== Tema elegan: navy + emas champagne ===== */
+body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:#f7f5f0;color:#1c2333}
+button,input,select,textarea{font-family:inherit}
+header h1,h2,.brand h1,.brand h2{font-family:'Playfair Display',Georgia,serif;color:#111c36}
+header{background:#111c36;border-bottom:3px solid #ddc08c;border-radius:14px;box-shadow:0 8px 24px rgba(17,28,54,.18)}
+header h1{color:#fff}
+header button{background:transparent;border-color:#ddc08c;color:#ecd8b0}
+header button:hover{background:rgba(221,192,138,.16)}
+.stat-card,.panel,.login-card{background:#fff;border:1px solid #e9e3d6;box-shadow:0 6px 20px rgba(17,28,54,.05)}
+.stat-card{border-top:3px solid #ddc08c}
+.stat-card .label,.form-group label,th,.role-title{text-transform:none;letter-spacing:0}
+.stat-card .value,.total-box .value{color:#111c36;font-variant-numeric:tabular-nums}
+.tabs{border-bottom-color:#e9e3d6;overflow-x:auto}
+.tab{white-space:nowrap}
+.tab.active{color:#111c36;border-bottom-color:#b8955a}
+.form-group input,.form-group select{border-color:#d9d2c3;background:#fff}
+.form-group input:focus,.form-group select:focus{border-color:#b8955a;box-shadow:0 0 0 3px rgba(221,192,138,.35)}
+.btn-primary,.login-card .btn-primary{background:#111c36;color:#fff;box-shadow:none}
+.btn-primary:hover,.login-card .btn-primary:hover{background:#223359}
+.btn-primary:disabled{background:#9aa0ad}
+.btn:focus-visible,.tab:focus-visible,.role-btn:focus-visible{outline:2px solid #b8955a;outline-offset:2px}
+.total-box{background:#fbf8f1;border:1px solid #ddc08c}
+.total-box .label{color:#6f5524;text-transform:none}
+th{background:#f4f0e7;color:#111c36;border-bottom-color:#ddc08c}
+tr:hover td{background:#fbf9f4}
+body.login-mode{background:#f7f5f0}
+.brand .tagline{color:#6f5524}
+.brand h1 span{color:#8a6a2f}
+.brand .logo{background:#111c36}
+.role-btn:hover{border-color:#b8955a;background:#fbf8f1}
+.role-btn.active{background:#111c36;border-color:#111c36;color:#fff;box-shadow:0 0 0 3px rgba(221,192,138,.5)}
+@media(max-width:600px){body{padding:12px}.panel{padding:16px}}
+.aksi{display:grid;grid-template-columns:repeat(2,minmax(88px,1fr));gap:6px;min-width:182px}
+.ak{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 10px;border:1px solid #d9dde7;border-radius:8px;background:#fff;color:#111c36;font-size:12px;font-weight:600;font-family:inherit;cursor:pointer;transition:border-color .15s,background .15s}
+.ak svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ak:hover{border-color:#b8955a;background:#fbf8f2}
+.ak-utama,.ak-utama:hover{background:#111c36;border-color:#111c36;color:#fff}
+.ak-utama:hover{background:#223359}
+.ak-hapus{color:#a33a3a}
+.ak-hapus:hover{border-color:#a33a3a;background:#fdf3f3}
+.ak:focus-visible{outline:2px solid #b8955a;outline-offset:2px}
+</style>
 </head>
 <body>
 
@@ -1024,6 +1068,7 @@ async function hapusRiwayat(src, id) {
 
 // ============ HITUNG TOTAL ============
 const BIAYA_PRIORITAS = 10000;
+const tglDMY = s => s ? s.slice(0, 10).split('-').reverse().join('-') : '-';
 let keranjang = [], lastNota = null; const riwayatMap = {};
 
 function hitungTotal() {
@@ -1086,7 +1131,7 @@ function noWa(h) {
 function teksNota(o) {
   const it = o.items || [], tot = it.reduce((s, x) => s + (x.total || 0), 0);
   const baris = it.map((x, i) => `${i + 1}. ${x.nama_sepatu ? x.nama_sepatu + ' - ' : ''}${x.nama_produk}${x.prioritas ? ' (Prioritas +Rp ' + formatRp(BIAYA_PRIORITAS * x.jumlah) + ')' : ''} x${x.jumlah} = Rp ${formatRp(x.total || 0)}${x.diskon ? ' (diskon Rp ' + formatRp(x.diskon) + ')' : ''}`).join('\n');
-  return `*SHOEPERCLING.SC*\nNota Online${o.lapak_id ? ' - ' + ln(o.lapak_id) : ''}\n\nNo. Invoice: ${o.no_invoice || '-'}\nCustomer: ${o.customer}\nTanggal masuk: ${o.tgl_masuk}\nEstimasi selesai: ${o.tgl_keluar}\n\n${baris}\n\n*Total: Rp ${formatRp(tot)}*${it[0] && it[0].status_bayar ? '\nPembayaran: ' + (it[0].status_bayar === 'lunas' ? 'Lunas' : 'Belum lunas') : ''}\n\nTerima kasih sudah mempercayakan sepatu Anda kepada kami 🙏`;
+  return `*SHOEPERCLING.SC*\nNota Online${o.lapak_id ? ' - ' + ln(o.lapak_id) : ''}\n\nNo. Invoice: ${o.no_invoice || '-'}\nCustomer: ${o.customer}\nTanggal masuk: ${tglDMY(o.tgl_masuk)}\nEstimasi selesai: ${tglDMY(o.tgl_keluar)}\n\n${baris}\n\n*Total: Rp ${formatRp(tot)}*${it[0] && it[0].status_bayar ? '\nPembayaran: ' + (it[0].status_bayar === 'lunas' ? 'Lunas' : 'Belum lunas') : ''}\n\nTerima kasih sudah mempercayakan sepatu Anda kepada kami 🙏`;
 }
 function orderDari(t) { return { ...t, items: t.no_invoice ? Object.values(riwayatMap).filter(x => x.no_invoice === t.no_invoice) : [t] }; }
 function tampilNota(o) { lastNota = o; $('notaText').textContent = teksNota(o); $('notaBox').style.display = 'block'; }
@@ -1114,17 +1159,32 @@ async function loadStats() {
 // ============ RIWAYAT ============
 async function editDiskon(id) {
   const t = riwayatMap[id]; if (!t) return;
-  const lama = t.diskon || 0, penuh = (t.total || 0) + lama;
-  const isian = prompt('Diskon untuk ' + (t.no_invoice || '') + ' - ' + (t.nama_produk || '') + '\nHarga sebelum diskon: Rp ' + formatRp(penuh) + '\nIsi total diskon (Rp):', lama);
+  let items = [t];
+  if (t.no_invoice) {
+    const r = await db.from('transaksi').select('*').eq('no_invoice', t.no_invoice).order('id');
+    if (r.error || !r.data.length) { alert('Gagal mengambil data invoice' + (r.error ? ': ' + r.error.message : '')); return; }
+    items = r.data;
+  }
+  const harga = items.map(x => (x.total || 0) + (x.diskon || 0));
+  const penuh = harga.reduce((s, h) => s + h, 0), lama = items.reduce((s, x) => s + (x.diskon || 0), 0);
+  const isian = prompt('Diskon untuk invoice ' + (t.no_invoice || '#' + id) + ' (' + items.length + ' item)\nHarga sebelum diskon: Rp ' + formatRp(penuh) + '\nIsi total diskon satu invoice (Rp):', lama);
   if (isian === null) return;
   const baru = parseInt(isian.replace(/\D/g, '') || '0', 10);
   if (isian.trim().startsWith('-') || baru > penuh) { alert('Diskon harus antara 0 dan ' + formatRp(penuh)); return; }
-  if (baru === lama || !confirm('Diskon Rp ' + formatRp(baru) + '\nTotal jadi Rp ' + formatRp(penuh - baru) + (t.status_bayar === 'belum' ? '' : '\n\nOrder ini SUDAH LUNAS, laporan keuangan ikut berubah.') + '\n\nSimpan?')) return;
-  const { data, error } = await db.from('transaksi').update({ diskon: baru, total: penuh - baru }).eq('id', id).select('id');
-  if (error || !data || !data.length) { alert('Gagal menyimpan: ' + (error ? error.message : 'akun ini tidak diizinkan mengubah data')); return; }
-  logAct('Edit diskon ' + (t.no_invoice || '#' + id) + ': Rp ' + formatRp(lama) + ' → Rp ' + formatRp(baru));
+  if (baru === lama || !confirm('Diskon Rp ' + formatRp(baru) + '\nTotal jadi Rp ' + formatRp(penuh - baru) + (items.every(x => x.status_bayar === 'belum') ? '' : '\n\nOrder ini SUDAH LUNAS, laporan keuangan ikut berubah.') + '\n\nSimpan?')) return;
+  // bagi diskon sesuai harga tiap item; jumlahnya tetap persis sama dengan yang diisi
+  let kumulatif = 0, terpakai = 0;
+  for (let i = 0; i < items.length; i++) {
+    kumulatif += harga[i];
+    const d = (penuh ? Math.round(baru * kumulatif / penuh) : 0) - terpakai;
+    terpakai += d;
+    const { data, error } = await db.from('transaksi').update({ diskon: d, total: harga[i] - d }).eq('id', items[i].id).select('id');
+    if (error || !data || !data.length) { alert('Gagal menyimpan: ' + (error ? error.message : 'akun ini tidak diizinkan mengubah data') + (i ? '\nSebagian item sudah berubah, ulangi isi diskonnya.' : '')); break; }
+  }
+  logAct('Edit diskon invoice ' + (t.no_invoice || '#' + id) + ': Rp ' + formatRp(lama) + ' → Rp ' + formatRp(baru));
   loadRiwayat();
 }
+const ikon = d => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
 async function loadRiwayat() {
   const { data, error } = await fl(db.from('transaksi').select('*').order('id', { ascending: false }).limit(50));
   const tbl = document.getElementById('tblRiwayat');
@@ -1146,11 +1206,11 @@ async function loadRiwayat() {
       <td>${t.jumlah || 1}</td>
       <td>Rp ${formatRp(t.diskon || 0)}</td>
       <td><strong>Rp ${formatRp(t.total || 0)}</strong></td>
-      <td>${t.tgl_masuk || '-'}</td>
-      <td>${t.tgl_keluar || '-'}</td>
+      <td style="white-space:nowrap">${tglDMY(t.tgl_masuk)}</td>
+      <td style="white-space:nowrap">${tglDMY(t.tgl_keluar)}</td>
       <td><span class="badge ${['selesai', 'diambil'].includes(t.status) ? 'badge-selesai' : 'badge-proses'}">${t.status || 'proses'}</span><br>${t.status_bayar === 'belum' ? '<span class="sb s-bayar">⏳ BELUM LUNAS</span>' : '<span class="sb s-lunas">✅ LUNAS</span>'}</td>
-      <td>${(ROLES[currentRole] || ROLES.kasir).canFinish && !['selesai', 'diambil'].includes(t.status)
-        ? `<button class="btn btn-success" onclick="tandaiSelesai(${t.id})">Selesai</button>` : ''} <button class="btn btn-green btn-sm" onclick="kirimWa(riwayatMap[${t.id}])">📲 Nota</button> <button class="btn btn-primary btn-sm" onclick="editDiskon(${t.id})">✏️ Diskon</button>${currentRole === 'director' ? ` <button class="btn btn-danger" onclick="hapusRiwayat('transaksi', ${t.id})">🗑️ Hapus</button>` : ''}</td>
+      <td><div class="aksi">${(ROLES[currentRole] || ROLES.kasir).canFinish && !['selesai', 'diambil'].includes(t.status)
+        ? `<button class="ak ak-utama" onclick="tandaiSelesai(${t.id})">${ikon('M5 13l4 4L19 7')}Selesai</button>` : ''}<button class="ak" onclick="kirimWa(riwayatMap[${t.id}])">${ikon('M21 3L10 14M21 3l-7 18-4-7-7-4z')}Nota</button><button class="ak" onclick="editDiskon(${t.id})">${ikon('M19 5L5 19M7 7h.01M17 17h.01')}Diskon</button>${currentRole === 'director' ? `<button class="ak ak-hapus" onclick="hapusRiwayat('transaksi', ${t.id})">${ikon('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13')}Hapus</button>` : ''}</div></td>
     </tr>
   `).join('');
 }
@@ -1249,7 +1309,7 @@ async function loadLaporan() {
   $('lOmzet').textContent = rp(m); $('lKeluar').textContent = rp(kk); $('lLaba').textContent = rp(l);
   $('lLaba').className = 'big ' + (l < 0 ? 'r' : ''); $('lMargin').textContent = pct(l); $('lRasio').textContent = pct(kk);
   $('lOrder').textContent = r.filter(x => x.order).length;
-  $('tblTerakhir').innerHTML = r.slice(0, 8).map(x => `<tr><td>${x.tgl}</td><td>${x.ket}</td><td>${x.kategori}</td><td style="text-align:right;font-weight:600;color:${x.jenis === 'Masuk' ? '#15803d' : '#b91c1c'}">${x.jenis === 'Masuk' ? '+' : '-'}${rp(x.nominal)}</td></tr>`).join('')
+  $('tblTerakhir').innerHTML = r.slice(0, 8).map(x => `<tr><td style="white-space:nowrap">${tglDMY(x.tgl)}</td><td>${x.ket}</td><td>${x.kategori}</td><td style="text-align:right;font-weight:600;color:${x.jenis === 'Masuk' ? '#15803d' : '#b91c1c'}">${x.jenis === 'Masuk' ? '+' : '-'}${rp(x.nominal)}</td></tr>`).join('')
     || '<tr><td colspan="4" class="empty">Belum ada transaksi pada periode ini</td></tr>';
   const semua = !lf; $('perLapakBox').style.display = semua ? 'block' : 'none';
   if (!semua) return;
@@ -1302,7 +1362,7 @@ async function loadKas() {
   refreshRangeText();
   const { semua, r } = await dataLaporan();
   $('ringkasRiwayat').innerHTML = ringkasan(semua).map(([n, v]) => `<div style="display:flex;justify-content:space-between;padding:4px 0"><span>${n}</span><b>${rp(v)}</b></div>`).join('');
-  $('tblKas').innerHTML = r.length ? r.map(x => `<tr><td>${x.tgl}</td><td>${ln(x.lapak)}</td><td><span class="badge ${x.jenis === 'Masuk' ? 'badge-selesai' : 'badge-proses'}">${x.jenis}</span></td><td>${x.kategori}</td><td>${x.ket}</td><td>${rp(x.nominal)}</td><td>${currentRole === 'director' && x.id ? `<button class="btn btn-danger" onclick="hapusRiwayat('${x.src}', ${x.id})">🗑️ Hapus</button>` : ''}</td></tr>`).join('')
+  $('tblKas').innerHTML = r.length ? r.map(x => `<tr><td style="white-space:nowrap">${tglDMY(x.tgl)}</td><td>${ln(x.lapak)}</td><td><span class="badge ${x.jenis === 'Masuk' ? 'badge-selesai' : 'badge-proses'}">${x.jenis}</span></td><td>${x.kategori}</td><td>${x.ket}</td><td>${rp(x.nominal)}</td><td>${currentRole === 'director' && x.id ? `<button class="btn btn-danger" onclick="hapusRiwayat('${x.src}', ${x.id})">🗑️ Hapus</button>` : ''}</td></tr>`).join('')
     : '<tr><td colspan="7" class="empty">Tidak ada transaksi pada periode ini</td></tr>';
 }
 
