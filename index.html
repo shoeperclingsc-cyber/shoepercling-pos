@@ -409,6 +409,7 @@ body:not(.login-mode) header{background:#34548a;border-bottom:3px solid #ddc08c}
 <style>
 .sm3{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px}
 .sm3 .card{margin:0}.card[hidden]{display:none!important}.sm3 b{display:block;font-size:22px;margin:4px 0}.sm3 small,.sm7 small{color:#64748b}
+.smD{text-align:center}.smD em{display:grid;place-items:center;width:120px;aspect-ratio:1;border-radius:50%;margin:8px auto;font-style:normal}.smD em u{display:grid;place-items:center;width:86px;aspect-ratio:1;border-radius:50%;background:#fff;color:#0f172a;text-decoration:none;font-weight:700;font-size:20px}
 .sm7{display:flex;gap:6px;height:140px;align-items:stretch}.sm7>div{flex:1;display:flex;flex-direction:column;text-align:center}
 .sm7 p{flex:1;display:flex;align-items:flex-end;justify-content:center;gap:3px;margin:0 0 4px}.sm7 i{width:40%;max-width:18px;border-radius:4px 4px 0 0}
 .smBar{margin:10px 0}.smBar span{display:flex;justify-content:space-between;gap:8px}.smBar i{display:block;height:8px;border-radius:4px;background:#34548a;margin-top:4px}
@@ -540,6 +541,7 @@ body:not(.login-mode) header{background:#34548a;border-bottom:3px solid #ddc08c}
   <div id="tab-laporan" class="panel hidden">
     <div id="smInfo"></div>
     <div class="sm3" id="smKartu"></div>
+    <div class="sm3" id="smDonat"></div>
     <div class="sm3"><div class="card"><div class="lbl">SALDO KAS</div><div class="big g" id="bSaldo">Rp 0</div></div><div class="card" style="border:1px dashed #f59e0b"><div class="lbl">DITAHAN (BELUM LUNAS)</div><div class="big" style="color:#b45309" id="bTahan">Rp 0</div><div style="font-size:11px;color:#64748b" id="bTahanSub">Belum masuk saldo & laba</div></div></div>
     <div class="card"><div class="ctitle">7 hari terakhir</div><div class="sm7" id="smHari"></div>
       <div class="legend"><span><i style="background:#16a34a"></i>Pemasukan</span><span><i style="background:#dc2626"></i>Pengeluaran</span></div></div>
@@ -1487,6 +1489,13 @@ async function loadRingkas() {
     const s = a[i] - b[i], baik = i === 1 ? s <= 0 : s >= 0;
     return `<div class="card"><span>${n} bulan ini</span><b style="color:${i === 1 || a[i] < 0 ? '#b91c1c' : '#15803d'}">${rp(a[i])}</b><small style="color:${s ? (baik ? '#15803d' : '#b91c1c') : ''}">${s ? (s > 0 ? 'Naik ' : 'Turun ') + rp(Math.abs(s)) : 'Sama'} dari tanggal yang sama bulan lalu</small></div>`;
   }).join('');
+  const donat = (judul, biaya, ket) => {
+    const laba = a[0] - biaya, p = a[0] ? Math.min(100, biaya / a[0] * 100) : (biaya ? 100 : 0);
+    const warna = a[0] || biaya ? `conic-gradient(#dc2626 0 ${p}%,#16a34a ${p}% 100%)` : '#e2e8f0';
+    return `<div class="card smD"><span>${judul}</span><em style="background:${warna}"><u>${a[0] ? Math.round(laba / a[0] * 100) + '%' : '-'}</u></em><b style="color:${laba < 0 ? '#b91c1c' : '#15803d'}">${rp(laba)}</b><small>Pemasukan ${rp(a[0])}<br>${ket} ${rp(biaya)}</small></div>`;
+  };
+  const fee = jml(ini.filter(x => x.kategori === 'Fee Teknisi'), 'Keluar');
+  $('smDonat').innerHTML = donat('Laba kotor', fee, 'Fee teknisi') + donat('Laba bersih', a[1], 'Semua pengeluaran');
   const per = tujuh.map(t => hitung(r.filter(x => x.tgl === t))), mx = Math.max(1, ...per.flatMap(p => [p[0], p[1]]));
   $('smHari').innerHTML = tujuh.map((t, i) => `<div><p><i style="background:#16a34a;height:${per[i][0] / mx * 100}%" title="${rp(per[i][0])}"></i><i style="background:#dc2626;height:${per[i][1] / mx * 100}%" title="${rp(per[i][1])}"></i></p><small>${t.slice(8)}/${t.slice(5, 7)}</small></div>`).join('');
   const g = {}; ini.filter(x => x.jenis === 'Masuk').forEach(x => { const n = ln(x.lapak); g[n] = (g[n] || 0) + x.nominal; });
