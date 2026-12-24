@@ -509,13 +509,13 @@ body:not(.login-mode) header{background:#34548a;border-bottom:3px solid #ddc08c}
     <div class="form-group"><label>Kategori</label><select id="pmKategori"><option value="">Operasional</option></select></div>
     <div class="form-group"><label>Tanggal</label><input type="date" id="pmTgl"></div>
     <div class="form-group" id="pmLapakWrap"><label>Lapak</label><select id="pmLapak"></select></div>
-    <div class="form-group"><label>Foto Nota (opsional)</label>
+    <div class="form-group"><label>Foto Nota (opsional, maks. 3)</label>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button type="button" class="ak" onclick="$('pmKamera').click()">📷 Kamera</button>
         <button type="button" class="ak" onclick="$('pmFile').click()">📁 Dari File</button>
       </div>
       <input type="file" id="pmKamera" accept="image/*" capture="environment" hidden onchange="pilihNota(this)">
-      <input type="file" id="pmFile" accept="image/*,application/pdf" hidden onchange="pilihNota(this)">
+      <input type="file" id="pmFile" accept="image/*,application/pdf" multiple hidden onchange="pilihNota(this)">
       <div id="pmNotaInfo" style="margin-top:8px"></div>
     </div>
     <div id="pmAlert"></div>
@@ -836,14 +836,23 @@ async function putuskan(id, setuju) {
   } catch (e) { alert('Keputusan tersimpan, tapi spreadsheet gagal diperbarui: ' + e.message); }
   loadAjuan(); refreshLive();
 }
-let notaFile = null;
+let notaFiles = [];
+const MAKS_NOTA = 3;
 function pilihNota(input) {
-  const f = input ? input.files[0] : null;
+  const baru = input ? Array.from(input.files) : [];
   if (input) input.value = '';
-  if (f && f.size > 15 * 1024 * 1024) { alert('File terlalu besar (maksimal 15 MB)'); return; }
-  notaFile = f;
-  const img = $('pmNotaInfo').querySelector('img'); if (img) URL.revokeObjectURL(img.src);
-  $('pmNotaInfo').innerHTML = f ? `${f.type.startsWith('image/') ? `<img src="${URL.createObjectURL(f)}" alt="Pratinjau nota" style="max-width:160px;max-height:160px;border-radius:8px;display:block;margin-bottom:6px">` : ''}<small>${esc(f.name)}</small> <button type="button" class="ak ak-hapus" onclick="pilihNota(null)">Buang</button>` : '';
+  if (!input) notaFiles = [];
+  for (const f of baru) {
+    if (f.size > 15 * 1024 * 1024) { alert(f.name + ' terlalu besar (maksimal 15 MB)'); continue; }
+    if (notaFiles.length >= MAKS_NOTA) { alert('Maksimal ' + MAKS_NOTA + ' foto'); break; }
+    notaFiles.push(f);
+  }
+  tampilNota();
+}
+function buangNota(i) { notaFiles.splice(i, 1); tampilNota(); }
+function tampilNota() {
+  $('pmNotaInfo').querySelectorAll('img').forEach(img => URL.revokeObjectURL(img.src));
+  $('pmNotaInfo').innerHTML = notaFiles.map((f, i) => `<div style="margin-bottom:8px">${f.type.startsWith('image/') ? `<img src="${URL.createObjectURL(f)}" alt="Pratinjau nota" style="max-width:160px;max-height:160px;border-radius:8px;display:block;margin-bottom:6px">` : ''}<small style="word-break:break-all">${esc(f.name)}</small> <button type="button" class="ak ak-hapus" onclick="buangNota(${i})">Buang</button></div>`).join('');
 }
 // foto dikecilkan dulu supaya hemat kuota dan penyimpanan
 async function kecilkan(f) {
@@ -865,12 +874,12 @@ async function panggilDrive(data) {
   if (j.error) throw new Error(j.error);
   return j;
 }
-async function unggahNota() {
-  const isi = await kecilkan(notaFile), jenis = isi.type || notaFile.type;
+async function unggahNota(file) {
+  const isi = await kecilkan(file), jenis = isi.type || file.type;
   const ext = jenis === 'application/pdf' ? 'pdf' : (jenis.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
   const base64 = await new Promise((ok, gagal) => { const fr = new FileReader(); fr.onload = () => ok(fr.result.split(',')[1]); fr.onerror = () => gagal(fr.error); fr.readAsDataURL(isi); });
   const j = await panggilDrive({ aksi: 'unggah', nama: fd(new Date()) + '-' + Date.now() + '.' + ext, jenis, base64 });
-  return 'gd:' + j.id;
+  return j.id;
 }
 async function lihatNota(path) {
   const w = window.open('', '_blank');
@@ -888,24 +897,32 @@ async function lihatNota(path) {
     if (w) w.location = url; else location.href = url;
   } catch (e) { if (w) w.close(); alert('Gagal membuka nota: ' + e.message); }
 }
-const tombolNota = p => p ? ` <button type="button" class="ak" onclick="lihatNota('${esc(p)}')">🧾 Nota</button>` : '';
-// penanda baris di spreadsheet: ID foto di Drive, atau nomor kas kalau tanpa foto
-const refSheet = (id, nota) => nota && nota.startsWith('gd:') ? nota.slice(3) : 'kas-' + id;
+// nota di Drive disimpan sebagai "gd:id1,id2,id3"
+const tombolNota = p => {
+  if (!p) return '';
+  const daftar = p.startsWith('gd:') ? p.slice(3).split(',').map(i => 'gd:' + i) : [p];
+  return daftar.map((x, i) => ` <button type="button" class="ak" onclick="lihatNota('${esc(x)}')">🧾 Nota${daftar.length > 1 ? ' ' + (i + 1) : ''}</button>`).join('');
+};
+// penanda baris di spreadsheet: ID foto pertama di Drive, atau nomor kas kalau tanpa foto
+const refSheet = (id, nota) => nota && nota.startsWith('gd:') ? nota.slice(3).split(',')[0] : 'kas-' + id;
 async function simpanPengeluaran() {
   const ket = $('pmKet').value.trim(), nominal = parseInt($('pmNominal').value, 10), tanggal = $('pmTgl').value;
   if (!ket || !(nominal > 0) || !tanggal) { note('pmAlert', 'Isi keterangan, nominal, dan tanggal dulu', false); return; }
   $('pmBtn').disabled = true;
   let nota = null;
-  if (notaFile) {
-    try { nota = await unggahNota(); }
-    catch (e) { $('pmBtn').disabled = false; note('pmAlert', 'Foto nota gagal diunggah: ' + e.message, false); return; }
+  if (notaFiles.length) {
+    try {
+      const ids = [];
+      for (const f of notaFiles) ids.push(await unggahNota(f));
+      nota = 'gd:' + ids.join(',');
+    } catch (e) { $('pmBtn').disabled = false; note('pmAlert', 'Foto nota gagal diunggah: ' + e.message, false); return; }
   }
   const { data: baru, error } = await db.from('kas').insert({ ...(nota ? { nota } : {}), jenis: 'keluar', keterangan: ket, nominal, tanggal,
     kategori: $('pmKategori').value.trim() || 'Operasional', lapak_id: currentLapak || parseInt($('pmLapak').value) || null }).select().single();
   if (error) { $('pmBtn').disabled = false; note('pmAlert', 'Gagal: ' + error.message, false); return; }
   let gagalSheet = '';
   try {
-    await panggilDrive({ aksi: 'catat', id: refSheet(baru.id, baru.nota), tanggal, lapak: ln(baru.lapak_id), kategori: baru.kategori, keterangan: ket, nominal,
+    await panggilDrive({ aksi: 'catat', id: refSheet(baru.id, baru.nota), lain: nota ? nota.slice(3).split(',').slice(1) : [], tanggal, lapak: ln(baru.lapak_id), kategori: baru.kategori, keterangan: ket, nominal,
       oleh: baru.diajukan_oleh || currentUser.email, status: { disetujui: 'Disetujui', ditolak: 'Ditolak' }[baru.status] || 'Menunggu' });
   } catch (e) { gagalSheet = e.message; }
   $('pmBtn').disabled = false;
