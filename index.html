@@ -417,6 +417,7 @@ body:not(.login-mode) header{background:#34548a;border-bottom:3px solid #ddc08c}
 .smLengkap{cursor:pointer;padding:12px;font-weight:700;color:#34548a}
 .smJudul{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}.smNow{font-size:11px;font-weight:600;color:#1d4ed8;background:#e8f0ff;border:1px solid #c7d8fb;border-radius:6px;padding:3px 8px}
 .smKet{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin-top:8px;padding:8px 12px;border:1px solid #e2e8f0;border-radius:20px;font-size:12px}.smKet i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+#lapakCards{display:block}.smRow{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border:0;border-bottom:1px solid #e2e8f0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.smRow small{display:block;color:#64748b;font-size:12px}
 </style>
 </head>
 <body>
@@ -560,7 +561,7 @@ body:not(.login-mode) header{background:#34548a;border-bottom:3px solid #ddc08c}
     <div class="card" id="opsBox" hidden><div class="ctitle">Ringkasan Operasional</div><div class="stats4" id="opsStats"></div></div>
     <div class="card" id="tahanBox"><div class="ctitle">⏳ Belum Lunas — ditahan, belum masuk saldo kas &amp; laba <small style="font-weight:400;color:#64748b">(otomatis lunas saat pesanan Diambil)</small></div><div id="tahanList"></div></div>
     <div id="perLapakBox">
-      <div class="card"><div class="ctitle">Ringkasan per Lapak Aktif</div><div class="lcards" id="lapakCards"></div></div>
+      <div class="card"><div class="ctitle">Laba per lapak</div><div class="lcards" id="lapakCards"></div></div>
       <div class="card" hidden><div class="ctitle">Omzet vs Pengeluaran per Lapak</div><div class="chart" id="chartLapak"></div>
         <div class="legend"><span><i style="background:#16a34a"></i>Omzet</span><span><i style="background:#dc2626"></i>Pengeluaran</span></div></div>
     </div>
@@ -1533,8 +1534,7 @@ async function loadLaporan() {
   const gr = {}; lapakList.forEach(x => gr[x.id] = { m: 0, k: 0, o: 0 });
   r.forEach(x => { const e = gr[x.lapak] || (gr[x.lapak] = { m: 0, k: 0, o: 0 }); if (x.jenis === 'Masuk') e.m += x.nominal; else e.k += x.nominal; if (x.order) e.o++; });
   const rows = Object.entries(gr).map(([id, e]) => ({ id, ...e, l: e.m - e.k })).sort((p, q) => q.l - p.l);
-  $('lapakCards').innerHTML = rows.map(e => { const pr = e.m ? Math.min(100, e.k / e.m * 100) : (e.k ? 100 : 0);
-    return `<div class="lc" onclick="pilihLapak('${e.id}')"><div class="lcn"><b>${ln(e.id)}</b><span>Detail →</span></div><div class="pb"><i style="width:${pr}%"></i></div><div class="lcs"><div><small>Omzet</small><b>${rp(e.m)}</b></div><div><small>Pengeluaran</small><b class="r">${rp(e.k)}</b></div><div><small>Laba</small><b class="${e.l < 0 ? 'r' : 'g'}">${rp(e.l)}</b></div></div></div>`; }).join('')
+  $('lapakCards').innerHTML = rows.map(e => `<button type="button" class="smRow" onclick="pilihLapak('${e.id}')"><span><b>${esc(ln(e.id))}</b><small>Omzet ${rp(e.m)}, keluar ${rp(e.k)}</small></span><b style="color:${e.l < 0 ? '#b91c1c' : e.l > 0 ? '#15803d' : '#94a3b8'}">${rp(e.l)} ›</b></button>`).join('')
     || '<div class="empty">Belum ada lapak. Tambah di menu Manajemen Lapak.</div>';
   const mx = Math.max(1, ...rows.flatMap(e => [e.m, e.k]));
   $('chartLapak').innerHTML = rows.map(e => `<div class="grp"><div class="bars"><i class="bg" style="height:${e.m / mx * 100}%" title="${rp(e.m)}"></i><i class="br" style="height:${e.k / mx * 100}%" title="${rp(e.k)}"></i></div><span>${ln(e.id)}</span></div>`).join('');
