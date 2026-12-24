@@ -1491,7 +1491,7 @@ async function loadRingkas() {
   }).join('');
   const donat = (judul, biaya, ket) => {
     const laba = a[0] - biaya, p = a[0] ? Math.min(100, biaya / a[0] * 100) : (biaya ? 100 : 0);
-    const warna = a[0] || biaya ? `conic-gradient(#dc2626 0 ${p}%,#16a34a ${p}% 100%)` : '#e2e8f0';
+    const warna = a[0] || biaya ? `conic-gradient(#ffb4a2 0 ${p}%,#22d3ee ${p}%,#2563eb ${(p + 100) / 2}%,#7c3aed 100%)` : '#e2e8f0';
     return `<div class="card smD"><span>${judul}</span><em style="background:${warna}"><u>${a[0] ? Math.round(laba / a[0] * 100) + '%' : '-'}</u></em><b style="color:${laba < 0 ? '#b91c1c' : '#15803d'}">${rp(laba)}</b><small>Pemasukan ${rp(a[0])}<br>${ket} ${rp(biaya)}</small></div>`;
   };
   const fee = jml(ini.filter(x => x.kategori === 'Fee Teknisi'), 'Keluar');
