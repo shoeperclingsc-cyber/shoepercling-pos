@@ -542,6 +542,7 @@ body:not(.login-mode) header{background:#34548a;border-bottom:3px solid #ddc08c}
   <!-- TAB LAPORAN (BERANDA) -->
   <div id="tab-laporan" class="panel hidden">
     <div id="smInfo"></div>
+    <div id="opsLate"></div>
     <div class="sm3" id="smKartu"></div>
     <div class="sm3" id="smDonat"></div>
     <div class="sm3"><div class="card"><div class="lbl">SALDO KAS</div><div class="big g" id="bSaldo">Rp 0</div></div><div class="card" style="border:1px dashed #f59e0b"><div class="lbl">DITAHAN (BELUM LUNAS)</div><div class="big" style="color:#b45309" id="bTahan">Rp 0</div><div style="font-size:11px;color:#64748b" id="bTahanSub">Belum masuk saldo & laba</div></div></div>
@@ -556,7 +557,7 @@ body:not(.login-mode) header{background:#34548a;border-bottom:3px solid #ddc08c}
       
       <div class="card" hidden><div class="lbl">LAPAK AKTIF</div><div class="big" id="bLapak">0</div></div>
     </div>
-    <div class="card" id="opsBox"><div class="ctitle">Ringkasan Operasional</div><div class="stats4" id="opsStats"></div><div id="opsLate"></div></div>
+    <div class="card" id="opsBox" hidden><div class="ctitle">Ringkasan Operasional</div><div class="stats4" id="opsStats"></div></div>
     <div class="card" id="tahanBox"><div class="ctitle">⏳ Belum Lunas — ditahan, belum masuk saldo kas &amp; laba <small style="font-weight:400;color:#64748b">(otomatis lunas saat pesanan Diambil)</small></div><div id="tahanList"></div></div>
     <div id="perLapakBox">
       <div class="card"><div class="ctitle">Ringkasan per Lapak Aktif</div><div class="lcards" id="lapakCards"></div></div>
@@ -2098,8 +2099,7 @@ async function loadOps() {
   const gl = Object.values(gn), tt = bl.reduce((s, x) => s + (x.total || 0), 0);
   $('bTahan').textContent = rp(tt); $('bTahanSub').textContent = gl.length + ' nota · belum masuk saldo & laba';
   $('tahanList').innerHTML = gl.length ? '<table><thead><tr><th>Invoice</th><th>Customer</th><th>Estimasi</th><th>Nominal</th></tr></thead><tbody>' + gl.map(e => `<tr><td>${esc(e.inv)}</td><td>${esc(e.cust || '-')}</td><td>${tglID(e.tgl)}</td><td><b>${rp(e.total)}</b></td></tr>`).join('') + '</tbody></table>' : '<div class="empty">Tidak ada pesanan yang belum lunas 🎉</div>';
-  $('opsLate').innerHTML = telat.length ? '<div style="margin-top:12px;font-size:12px;font-weight:600;color:#b91c1c">Perlu perhatian</div>' +
-    telat.slice(0, 5).map(x => `<div style="font-size:13px;padding:6px 0;border-bottom:1px solid #e2e8f0">${x.no_invoice || '#' + x.id} · ${x.customer || '-'} · ${x.nama_produk || ''} <span style="color:#b91c1c">(estimasi ${tglID(x.tgl_keluar)})</span></div>`).join('') : '';
+  $('opsLate').innerHTML = telat.length ? `<details class="smAjuan" style="border-color:#dc2626;background:#fef2f2;color:#991b1b"><summary>${telat.length} pesanan terlambat. Ketuk untuk lihat.</summary>${telat.map(x => `<div style="padding-top:8px">${esc(x.no_invoice || '#' + x.id)}, ${esc(x.customer || '-')}, ${esc(x.nama_produk || '')} (estimasi ${tglID(x.tgl_keluar)})</div>`).join('')}</details>` : '';
 }
 
 // ============ GAJI OTOMATIS DARI ANTRIAN ============
