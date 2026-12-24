@@ -847,10 +847,10 @@ function pilihNota(input) {
     if (notaFiles.length >= MAKS_NOTA) { alert('Maksimal ' + MAKS_NOTA + ' foto'); break; }
     notaFiles.push(f);
   }
-  tampilNota();
+  tampilFotoNota();
 }
-function buangNota(i) { notaFiles.splice(i, 1); tampilNota(); }
-function tampilNota() {
+function buangNota(i) { notaFiles.splice(i, 1); tampilFotoNota(); }
+function tampilFotoNota() {
   $('pmNotaInfo').querySelectorAll('img').forEach(img => URL.revokeObjectURL(img.src));
   $('pmNotaInfo').innerHTML = notaFiles.map((f, i) => `<div style="margin-bottom:8px">${f.type.startsWith('image/') ? `<img src="${URL.createObjectURL(f)}" alt="Pratinjau nota" style="max-width:160px;max-height:160px;border-radius:8px;display:block;margin-bottom:6px">` : ''}<small style="word-break:break-all">${esc(f.name)}</small> <button type="button" class="ak ak-hapus" onclick="buangNota(${i})">Buang</button></div>`).join('');
 }
