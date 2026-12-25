@@ -1778,7 +1778,7 @@ async function exportPDF() {
   };
   // satu tabel saja; kolom Lapak sudah membedakan data tiap lapak
   (grup.length > 1 ? [{ nama: 'Semua Lapak', r, total: totalLaporan(semua, r, k) }] : grup).forEach((g, urut) => {
-    if (grup.length > 1 || urut) d.addPage();
+    if (urut) d.addPage();
     kop(g.nama);
     const ringkas = g.total;
     d.autoTable({ startY: 38, theme: 'grid', margin: { left: 14, right: 14, bottom: 18 },
@@ -1791,7 +1791,7 @@ async function exportPDF() {
       headStyles: { fillColor: navy, textColor: 255, fontStyle: 'bold', halign: 'center' },
       alternateRowStyles: { fillColor: [248, 250, 252] },
       footStyles: { fillColor: [241, 235, 223], textColor: navy, fontStyle: 'bold', fontSize: 10 },
-      columnStyles: { 0: { halign: 'center', cellWidth: 10 }, 1: { cellWidth: 22 }, 6: { halign: 'right', cellWidth: 26 } } });
+      columnStyles: { 0: { halign: 'center', cellWidth: 10 }, 1: { cellWidth: 22 }, 6: { halign: 'right', cellWidth: 32 } } });
   });
   const n = d.internal.getNumberOfPages(), cetak = new Date().toLocaleString('id-ID');
   for (let i = 1; i <= n; i++) {
