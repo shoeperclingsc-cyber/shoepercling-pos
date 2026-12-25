@@ -433,8 +433,10 @@ body:not(.login-mode) header{background:#34548a;border-bottom:3px solid #ddc08c}
 @keyframes warna{from{background:var(--a);box-shadow:0 0 0 2px transparent}to{background:var(--b);box-shadow:0 0 7px 2px var(--b)}}
 </style>
 <style>
-#notifBtn{position:fixed;top:12px;right:12px;z-index:1000;width:46px;height:46px;border:0;border-radius:12px;background:#34548a;font-size:21px;cursor:pointer}
-#notifAngka{position:absolute;top:-5px;right:-5px;min-width:20px;padding:0 5px;line-height:20px;border-radius:10px;background:#dc2626;color:#fff;font-size:12px;font-weight:700}
+#notifBtn,#keluarBtn{position:fixed;top:12px;z-index:1000;width:46px;height:46px;padding:0;place-items:center;border:1px solid rgba(255,255,255,.22);border-radius:14px;background:#3d5298;color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.18);cursor:pointer}
+#notifBtn{right:66px}
+#keluarBtn{right:12px}
+#notifAngka{position:absolute;top:-7px;right:-7px;border:2px solid #fff;min-width:20px;padding:0 5px;line-height:20px;border-radius:10px;background:#f4245e;color:#fff;font-size:12px;font-weight:700}
 #notifAngka:empty{display:none}
 #notifPanel{position:fixed;top:66px;right:12px;z-index:1000;width:min(340px,calc(100vw - 24px));max-height:70vh;overflow:auto;background:#fff;color:#0f172a;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.2);padding:6px 14px;font-size:13px;text-align:left}
 #notifPanel h4{margin:10px 0 2px;font-size:13px;color:#34548a}
@@ -483,7 +485,8 @@ body:not(.login-mode) header{background:#34548a;border-bottom:3px solid #ddc08c}
 
 <!-- ============ MAIN APP ============ -->
 <div id="mainApp" class="container" style="display:none">
-  <button type="button" id="notifBtn" style="display:none" onclick="bukaNotif()" aria-label="Notifikasi">🔔<span id="notifAngka"></span></button>
+  <button type="button" id="notifBtn" style="display:none" onclick="bukaNotif()" aria-label="Notifikasi"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 7 2 7H4s2-2 2-7M10 20a2.2 2.2 0 0 0 4 0"/></svg><span id="notifAngka"></span></button>
+  <button type="button" id="keluarBtn" style="display:none" onclick="if (confirm('Keluar dari akun ini?')) doLogout()" aria-label="Keluar"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5v16h5M9 12h11M16 8l4 4-4 4"/></svg></button>
   <div id="notifPanel" style="display:none"></div>
   <button class="menu-btn" onclick="toggleMenu()">☰</button>
   <div class="scrim" id="scrim" onclick="toggleMenu()"></div>
@@ -1081,7 +1084,7 @@ async function doLogout() {
   currentRole = null;
   currentLapak = null;
   stopLive();
-  $('notifBtn').style.display = $('notifPanel').style.display = 'none';
+  $('notifBtn').style.display = $('keluarBtn').style.display = $('notifPanel').style.display = 'none';
   document.getElementById('mainApp').style.display = 'none';
   document.getElementById('loginScreen').style.display = 'block';
   document.body.classList.add('login-mode');
@@ -1139,6 +1142,7 @@ function showApp() {
   loadStats();
   loadRiwayat();
   mulaiLive();
+  $('keluarBtn').style.display = 'grid';
   muatNotif(true);
 }
 
@@ -2156,7 +2160,7 @@ async function muatNotif(otomatis) {
   if (notifSiap.length) h += '<h4>✅ Siap diambil</h4>' + notifSiap.map((x, i) => `<div class="ni">${baris(x)}${currentRole !== 'teknisi' ? ` <button type="button" class="ak" onclick="ingatkan(${i})">Kirim WA</button>` : ''}</div>`).join('');
   $('notifPanel').innerHTML = h || '<div class="ni">Tidak ada notifikasi</div>';
   $('notifAngka').textContent = jumlah || '';
-  $('notifBtn').style.display = 'block';
+  $('notifBtn').style.display = 'grid';
   if (otomatis) $('notifPanel').style.display = jumlah ? 'block' : 'none';
 }
 function mulaiLive() {
