@@ -1366,11 +1366,18 @@ function pdfNota(o) {
   const { jsPDF } = window.jspdf, d = new jsPDF({ format: 'a5' });
   const it = o.items || [], tot = it.reduce((s, x) => s + (x.total || 0), 0);
   const w = d.internal.pageSize.getWidth(), biru = [52, 84, 138];
+  // kop sama dengan laporan: logo, nama usaha, slogan
+  const logo = document.querySelector('.logo-judul'), nm = 'ShoeperCling.SC';
   d.setFont('helvetica', 'bold'); d.setFontSize(18); d.setTextColor(...biru);
-  d.text('SHOEPERCLING.SC', w / 2, 15, { align: 'center' });
-  d.setFont('helvetica', 'normal'); d.setFontSize(10); d.setTextColor(90);
-  d.text('Nota Online' + (o.lapak_id ? ' - ' + ln(o.lapak_id) : ''), w / 2, 21, { align: 'center' });
-  d.autoTable({ startY: 27, theme: 'plain', styles: { fontSize: 10, cellPadding: 1 }, columnStyles: { 0: { cellWidth: 35 } }, body: [
+  const x0 = 14;
+  if (logo) d.addImage(logo.src, 'PNG', x0, 8, 18, 18 * 208 / 240);
+  d.text(nm, x0 + 21, 16);
+  d.setFont('helvetica', 'normal'); d.setFontSize(9); d.setTextColor(100, 116, 139);
+  d.text('Good Day, Clean Shoes.', x0 + 21, 22);
+  d.setDrawColor(...biru); d.setLineWidth(0.8); d.line(14, 28, w - 14, 28);
+  d.setFontSize(10); d.setTextColor(90);
+  d.text('Nota Online' + (o.lapak_id ? ' - ' + ln(o.lapak_id) : ''), 14, 34);
+  d.autoTable({ startY: 38, theme: 'plain', styles: { fontSize: 10, cellPadding: 1 }, columnStyles: { 0: { cellWidth: 35 } }, body: [
     ['No. Invoice', o.no_invoice || '-'], ['Customer', o.customer || '-'],
     ['Tanggal masuk', tglDMY(o.tgl_masuk)], ['Estimasi selesai', tglDMY(o.tgl_keluar)]] });
   d.autoTable({ startY: d.lastAutoTable.finalY + 4, styles: { fontSize: 9 }, headStyles: { fillColor: biru },
