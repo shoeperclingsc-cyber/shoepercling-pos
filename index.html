@@ -765,7 +765,7 @@ body:not(.login-mode) header{background:#34548a;border-bottom:3px solid #ddc08c}
       <div class="ctitle">🧾 Nota Online</div>
       <pre id="notaText" style="white-space:pre-wrap;font-family:inherit;font-size:13px;background:#f7f5f0;padding:12px;border-radius:8px;margin-bottom:12px"></pre>
       <div class="row" style="margin:0">
-        <button class="btn btn-green btn-sm" onclick="kirimWa()">📲 Kirim via WhatsApp</button>
+        <button class="btn btn-green btn-sm" onclick="kirimWa()">📄 Kirim Nota PDF</button>
         <button class="btn btn-primary btn-sm" onclick="salinNota()">📋 Salin Nota</button>
       </div>
     </div>
@@ -1362,14 +1362,54 @@ function teksNota(o) {
 }
 function orderDari(t) { return { ...t, items: t.no_invoice ? Object.values(riwayatMap).filter(x => x.no_invoice === t.no_invoice) : [t] }; }
 function tampilNota(o) { lastNota = o; $('notaText').textContent = teksNota(o); $('notaBox').style.display = 'block'; }
-function kirimWa(t) {
+function pdfNota(o) {
+  const { jsPDF } = window.jspdf, d = new jsPDF({ format: 'a5' });
+  const it = o.items || [], tot = it.reduce((s, x) => s + (x.total || 0), 0);
+  const w = d.internal.pageSize.getWidth(), biru = [52, 84, 138];
+  d.setFont('helvetica', 'bold'); d.setFontSize(18); d.setTextColor(...biru);
+  d.text('SHOEPERCLING.SC', w / 2, 15, { align: 'center' });
+  d.setFont('helvetica', 'normal'); d.setFontSize(10); d.setTextColor(90);
+  d.text('Nota Online' + (o.lapak_id ? ' - ' + ln(o.lapak_id) : ''), w / 2, 21, { align: 'center' });
+  d.autoTable({ startY: 27, theme: 'plain', styles: { fontSize: 10, cellPadding: 1 }, columnStyles: { 0: { cellWidth: 35 } }, body: [
+    ['No. Invoice', o.no_invoice || '-'], ['Customer', o.customer || '-'],
+    ['Tanggal masuk', tglDMY(o.tgl_masuk)], ['Estimasi selesai', tglDMY(o.tgl_keluar)]] });
+  d.autoTable({ startY: d.lastAutoTable.finalY + 4, styles: { fontSize: 9 }, headStyles: { fillColor: biru },
+    head: [['Sepatu / Layanan', 'Qty', 'Jumlah']],
+    body: it.map(x => [(x.nama_sepatu ? x.nama_sepatu + '\n' : '') + x.nama_produk
+      + (x.prioritas ? '\nPrioritas +Rp ' + formatRp(BIAYA_PRIORITAS * x.jumlah) : '')
+      + (x.diskon ? '\nDiskon Rp ' + formatRp(x.diskon) : ''), x.jumlah, 'Rp ' + formatRp(x.total || 0)]),
+    foot: [['Total', '', 'Rp ' + formatRp(tot)]], footStyles: { fillColor: [244, 240, 232], textColor: biru } });
+  let y = d.lastAutoTable.finalY + 8;
+  if (y > d.internal.pageSize.getHeight() - 20) { d.addPage(); y = 15; }
+  d.setFontSize(10);
+  if (it[0] && it[0].status_bayar) d.text('Pembayaran: ' + (it[0].status_bayar === 'lunas' ? 'Lunas' : 'Belum lunas'), 14, y);
+  d.text('Terima kasih sudah mempercayakan sepatu Anda kepada kami.', w / 2, y + 9, { align: 'center' });
+  const nama = 'Nota-' + String(o.no_invoice || o.customer || 'order').replace(/[^\w-]+/g, '-') + '.pdf';
+  return new File([d.output('blob')], nama, { type: 'application/pdf' });
+}
+function unduhFile(file) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = file.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+async function kirimWa(t) {
   t = t || lastNota; if (!t) return; if (!t.items) t = orderDari(t);
-  let n = noWa(t.no_hp);
-  if (!n) n = noWa(prompt('Nomor WhatsApp customer (contoh 0812xxxxxxx):'));
-  if (!n) return;
-  const teks = encodeURIComponent(teksNota(t)), web = 'https://wa.me/' + n + '?text=' + teks;
-  bukaWa(n, teksNota(t));
-  logAct('Kirim nota ' + (t.no_invoice || '') + ' via WhatsApp');
+  try {
+    const file = pdfNota(t), n = noWa(t.no_hp);
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      // nomor disalin supaya gampang dicari di WhatsApp
+      if (n && navigator.clipboard) navigator.clipboard.writeText(n).catch(() => {});
+      await navigator.share({ files: [file], title: file.name });
+    } else {
+      unduhFile(file);
+      alert('PDF diunduh. Lampirkan file ini di chat WhatsApp customer.');
+      if (n) bukaWa(n, 'Halo ' + t.customer + ', berikut nota Anda.');
+    }
+    logAct('Kirim nota PDF ' + (t.no_invoice || ''));
+  } catch (e) {
+    if (e.name !== 'AbortError') alert('Gagal membuat/membagikan nota: ' + e.message);
+  }
 }
 function bukaWa(n, pesan) {
   const teks = encodeURIComponent(pesan), web = 'https://wa.me/' + n + '?text=' + teks;
@@ -1685,7 +1725,7 @@ async function exportExcel() {
   const { semua, r, k, judul } = await dataLaporan(), [a, b, p] = rentang(), grup = await kelompokLapak(semua, r, k);
   const tgl = s => s ? s.split('-').reverse().join('/') : '-';
   const bersih = t => String(t || '').replace(/⚡/g, '(Prioritas)');
-  const navy = 'FF111C36', isi = c => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: c } });
+  const navy = 'FF34548A', isi = c => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: c } });
   const tipis = { style: 'thin', color: { argb: 'FFCBD5E1' } }, kotak = { top: tipis, left: tipis, bottom: tipis, right: tipis };
   const wb = new ExcelJS.Workbook(), dipakai = [];
   const lembar = (nama, lebar, label) => {
@@ -1722,7 +1762,7 @@ async function exportExcel() {
 }
 async function exportPDF() {
   const { semua, r, k, judul } = await dataLaporan(), [a, b, p] = rentang(), grup = await kelompokLapak(semua, r, k), { jsPDF } = window.jspdf, d = new jsPDF();
-  const navy = [17, 28, 54], abu = [100, 116, 139];
+  const navy = [52, 84, 138], abu = [100, 116, 139];
   const tgl = s => s ? s.split('-').reverse().join('/') : '-';
   const bersih = t => String(t || '').replace(/⚡/g, '(Prioritas)').replace(/[^\x20-\x7E\u00A0-\u00FF]/g, '').trim();
   const logo = document.querySelector('.logo-judul');
@@ -1736,12 +1776,8 @@ async function exportPDF() {
     d.text(label, 196, 28, { align: 'right' });
     d.setDrawColor(...navy); d.setLineWidth(0.8); d.line(14, 32, 196, 32);
   };
-  if (grup.length > 1) {
-    const x = rekapLapak(grup, k, judul), tampil = v => v.map((c, i) => i ? rp(c) : c);
-    kop('Rekap Semua Lapak');
-    d.autoTable({ startY: 38, theme: 'grid', head: [x.kepala], body: x.isi.map(tampil), foot: [tampil(x.akhir)], showFoot: 'lastPage', headStyles: { fillColor: navy, textColor: 255 }, footStyles: { fillColor: [241, 235, 223], textColor: navy } });
-  }
-  (grup.length > 1 ? [{ nama: 'Semua Lapak', r, total: totalLaporan(semua, r, k) }, ...grup] : grup).forEach((g, urut) => {
+  // satu tabel saja; kolom Lapak sudah membedakan data tiap lapak
+  (grup.length > 1 ? [{ nama: 'Semua Lapak', r, total: totalLaporan(semua, r, k) }] : grup).forEach((g, urut) => {
     if (grup.length > 1 || urut) d.addPage();
     kop(g.nama);
     const ringkas = g.total;
