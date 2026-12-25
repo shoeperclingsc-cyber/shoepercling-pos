@@ -419,6 +419,33 @@ body:not(.login-mode) header{background:#34548a;border-bottom:3px solid #ddc08c}
 .smKet{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin-top:8px;padding:8px 12px;border:1px solid #e2e8f0;border-radius:20px;font-size:12px}.smKet i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
 #lapakCards{align-items:start}.smLc summary{display:flex;justify-content:space-between;gap:10px;cursor:pointer}.smLc summary::before{content:"▸";color:#64748b}.smLc[open] summary::before{content:"▾"}.smLc summary b:first-of-type{flex:1}.smLc[open] summary{margin-bottom:10px}
 </style>
+<style>
+.putar{display:inline-block;width:16px;height:16px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;vertical-align:-3px;animation:putar .8s linear infinite}
+@keyframes putar{to{transform:rotate(360deg)}}
+</style>
+<style>
+.lg{width:100%;max-width:260px;margin:8px auto 0;font-size:13px;color:#64748b}
+.lg div{display:flex;align-items:center;gap:8px;padding:3px 0;text-align:left}
+.lg strong{margin-left:auto;color:#334155;white-space:nowrap}
+.titik{width:10px;height:10px;border-radius:50%;flex:none;text-decoration:none;animation:warna 3s ease-in-out infinite alternate}
+.titik.biru{--a:#2563eb;--b:#22d3ee}
+.titik.jingga{--a:#ff7a59;--b:#fbbf24}
+@keyframes warna{from{background:var(--a);box-shadow:0 0 0 2px transparent}to{background:var(--b);box-shadow:0 0 7px 2px var(--b)}}
+</style>
+<style>
+#notifBtn{position:fixed;top:12px;right:12px;z-index:1000;width:46px;height:46px;border:0;border-radius:12px;background:#34548a;font-size:21px;cursor:pointer}
+#notifAngka{position:absolute;top:-5px;right:-5px;min-width:20px;padding:0 5px;line-height:20px;border-radius:10px;background:#dc2626;color:#fff;font-size:12px;font-weight:700}
+#notifAngka:empty{display:none}
+#notifPanel{position:fixed;top:66px;right:12px;z-index:1000;width:min(340px,calc(100vw - 24px));max-height:70vh;overflow:auto;background:#fff;color:#0f172a;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.2);padding:6px 14px;font-size:13px;text-align:left}
+#notifPanel h4{margin:10px 0 2px;font-size:13px;color:#34548a}
+#notifPanel .ni{padding:9px 0;border-bottom:1px solid #eee;cursor:pointer}
+</style>
+<style>
+.stat{display:flex;flex-direction:column;align-items:center;gap:5px}
+.stat>span{display:inline-block;min-width:86px;box-sizing:border-box;text-align:center;white-space:nowrap;margin:0;padding:4px 10px;border-radius:20px;font-size:11px;font-weight:600;line-height:1.4}
+.cekAmbil{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:13px;color:#64748b;cursor:pointer}
+.cekAmbil input{width:auto;margin:0}
+</style>
 </head>
 <body>
 
@@ -456,6 +483,8 @@ body:not(.login-mode) header{background:#34548a;border-bottom:3px solid #ddc08c}
 
 <!-- ============ MAIN APP ============ -->
 <div id="mainApp" class="container" style="display:none">
+  <button type="button" id="notifBtn" style="display:none" onclick="bukaNotif()" aria-label="Notifikasi">🔔<span id="notifAngka"></span></button>
+  <div id="notifPanel" style="display:none"></div>
   <button class="menu-btn" onclick="toggleMenu()">☰</button>
   <div class="scrim" id="scrim" onclick="toggleMenu()"></div>
   <header>
@@ -517,7 +546,7 @@ body:not(.login-mode) header{background:#34548a;border-bottom:3px solid #ddc08c}
   <div id="tab-pengeluaran" class="panel hidden">
   <div class="card">
     <div class="ctitle">🧾 Input Pengeluaran Manual</div>
-    <div class="form-group"><label>Keterangan</label><input type="text" id="pmKet" placeholder="Contoh: Beli sabun"></div>
+    <div class="form-group"><label>Keterangan</label><input type="text" id="pmKet" autocomplete="off" placeholder="Contoh: Beli sabun"></div>
     <div class="form-group"><label>Nominal (Rp)</label><input type="number" id="pmNominal" min="1" inputmode="numeric" placeholder="25000"></div>
     <div class="form-group"><label>Kategori</label><select id="pmKategori"><option value="">Operasional</option></select></div>
     <div class="form-group"><label>Tanggal</label><input type="date" id="pmTgl"></div>
@@ -549,7 +578,6 @@ body:not(.login-mode) header{background:#34548a;border-bottom:3px solid #ddc08c}
     <div class="sm3"><div class="card"><div class="lbl">SALDO KAS</div><div class="big g" id="bSaldo">Rp 0</div></div><div class="card" style="border:1px dashed #f59e0b"><div class="lbl">DITAHAN (BELUM LUNAS)</div><div class="big" style="color:#b45309" id="bTahan">Rp 0</div><div style="font-size:11px;color:#64748b" id="bTahanSub">Belum masuk saldo & laba</div></div></div>
     <div class="card"><div class="ctitle smJudul">Tren pemasukan &amp; pengeluaran <span class="smNow">7 hari terakhir</span></div><div id="smHari"></div>
       <div class="smKet" id="smKet"></div></div>
-    <div class="card"><div class="ctitle">Pemasukan per lapak bulan ini</div><div id="smLapak"></div></div>
     <details><summary class="smLengkap">Laporan lengkap</summary>
     <div class="stats4">
       
@@ -779,6 +807,7 @@ body:not(.login-mode) header{background:#34548a;border-bottom:3px solid #ddc08c}
   <div id="tab-riwayat" class="panel hidden">
     <h2>Riwayat Transaksi</h2>
     <div id="riwayatAlert"></div>
+    <label class="cekAmbil"><input type="checkbox" id="rwDiambil" onchange="loadRiwayat()"> Tampilkan yang sudah diambil</label>
     <table>
       <thead>
         <tr>
@@ -837,14 +866,15 @@ async function siapkanFormKeluar() {
 // pengeluaran selain dari Director baru dihitung setelah disetujui
 async function loadAjuan() {
   const dir = currentRole === 'director';
-  let q = db.from('kas').select('*').in('status', dir ? ['menunggu'] : ['menunggu', 'disetujui', 'ditolak']).not('diajukan_oleh', 'is', null).order('id', { ascending: false }).limit(30);
+  let q = db.from('kas').select('*').in('status', dir ? ['menunggu', 'ditolak'] : ['menunggu', 'disetujui', 'ditolak']).not('diajukan_oleh', 'is', null).order('id', { ascending: false }).limit(30);
   if (currentLapak) q = q.eq('lapak_id', currentLapak);
   const { data, error } = await q;
-  $('ajuanJudul').textContent = dir ? 'Menunggu Persetujuan' + (data && data.length ? ' (' + data.length + ')' : '') : 'Status Pengajuan';
+  const nunggu = (data || []).filter(x => x.status === 'menunggu').length;
+  $('ajuanJudul').textContent = dir ? 'Menunggu Persetujuan' + (nunggu ? ' (' + nunggu + ')' : '') : 'Status Pengajuan';
   $('tblAjuan').innerHTML = error ? `<tr><td colspan="3" class="empty">Gagal memuat: ${esc(error.message)}</td></tr>`
     : !data.length ? '<tr><td colspan="3" class="empty">Tidak ada pengajuan</td></tr>'
     : data.map(x => `<tr><td><b>${esc(x.keterangan || '-')}</b><br><small>${tglDMY(x.tanggal)} · ${esc(x.kategori || '-')} · ${esc(ln(x.lapak_id))}<br>${esc(x.diajukan_oleh)}</small>${x.nota ? '<br>' + tombolNota(x.nota) : ''}</td><td style="white-space:nowrap">${rp(x.nominal)}</td><td>${dir
-      ? `<div style="display:flex;gap:6px"><button class="ak ak-utama" onclick="putuskan(${x.id}, true)">Setujui</button><button class="ak ak-hapus" onclick="putuskan(${x.id}, false)">Tolak</button></div>`
+      ? x.status === 'ditolak' ? `❌ Ditolak<br><button class="ak ak-hapus" onclick="hapusRiwayat('kas', ${x.id})">Hapus</button>` : `<div style="display:flex;gap:6px"><button class="ak ak-utama" onclick="putuskan(${x.id}, true)">Setujui</button><button class="ak ak-hapus" onclick="putuskan(${x.id}, false)">Tolak</button></div>`
       : { menunggu: '⏳ Menunggu', disetujui: '✅ Disetujui', ditolak: '❌ Ditolak' }[x.status]}</td></tr>`).join('');
 }
 async function putuskan(id, setuju) {
@@ -929,6 +959,15 @@ const tombolNota = p => {
 // penanda baris di spreadsheet: ID foto pertama di Drive, atau nomor kas kalau tanpa foto
 const refSheet = (id, nota) => nota && nota.startsWith('gd:') ? nota.slice(3).split(',')[0] : 'kas-' + id;
 async function simpanPengeluaran() {
+  const b = $('pmBtn');
+  if (b.disabled) return;
+  b.disabled = true;
+  b.innerHTML = '<span class="putar"></span> Menyimpan...';
+  try { await prosesPengeluaran(); }
+  catch (e) { note('pmAlert', 'Gagal: ' + e.message, false); }
+  finally { b.disabled = false; b.textContent = 'Simpan Pengeluaran'; }
+}
+async function prosesPengeluaran() {
   const ket = $('pmKet').value.trim(), nominal = parseInt($('pmNominal').value, 10), tanggal = $('pmTgl').value;
   if (!ket || !(nominal > 0) || !tanggal) { note('pmAlert', 'Isi keterangan, nominal, dan tanggal dulu', false); return; }
   $('pmBtn').disabled = true;
@@ -1042,6 +1081,7 @@ async function doLogout() {
   currentRole = null;
   currentLapak = null;
   stopLive();
+  $('notifBtn').style.display = $('notifPanel').style.display = 'none';
   document.getElementById('mainApp').style.display = 'none';
   document.getElementById('loginScreen').style.display = 'block';
   document.body.classList.add('login-mode');
@@ -1099,6 +1139,7 @@ function showApp() {
   loadStats();
   loadRiwayat();
   mulaiLive();
+  muatNotif(true);
 }
 
 // ============ TAB ============
@@ -1223,6 +1264,7 @@ async function hapusRiwayat(src, id) {
   }
   logAct('Hapus ' + nama + ' #' + id);
   loadRiwayat(); loadStats();
+  if (src === 'kas') loadAjuan();
   if (tabAktif === 'transaksi') loadKas();
   if (tabAktif === 'laporan') loadLaporan();
 }
@@ -1322,8 +1364,15 @@ function kirimWa(t) {
   let n = noWa(t.no_hp);
   if (!n) n = noWa(prompt('Nomor WhatsApp customer (contoh 0812xxxxxxx):'));
   if (!n) return;
-  window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(teksNota(t)), '_blank');
+  const teks = encodeURIComponent(teksNota(t)), web = 'https://wa.me/' + n + '?text=' + teks;
+  bukaWa(n, teksNota(t));
   logAct('Kirim nota ' + (t.no_invoice || '') + ' via WhatsApp');
+}
+function bukaWa(n, pesan) {
+  const teks = encodeURIComponent(pesan), web = 'https://wa.me/' + n + '?text=' + teks;
+  // di HP Android langsung buka WhatsApp Business; kalau tidak bisa, pakai link wa.me
+  if (/Android/i.test(navigator.userAgent)) location.href = 'intent://send?phone=' + n + '&text=' + teks + '#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
+  else window.open(web, '_blank');
 }
 function salinNota() { navigator.clipboard.writeText(teksNota(lastNota)).then(() => alert('Nota disalin')); }
 
@@ -1368,29 +1417,32 @@ async function editDiskon(id) {
 }
 const ikon = d => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
 async function loadRiwayat() {
-  const { data, error } = await fl(db.from('transaksi').select('*').order('id', { ascending: false }).limit(50));
   const tbl = document.getElementById('tblRiwayat');
+  // yang sudah diambil disembunyikan, kecuali kotaknya dicentang
+  let q = db.from('transaksi').select('*').order('id', { ascending: false });
+  q = $('rwDiambil').checked ? q.limit(100) : q.or('status.is.null,status.neq.diambil').limit(300);
+  const { data, error } = await fl(q);
 
   if (error) {
     tbl.innerHTML = '<tr><td colspan="9" class="empty">Error: ' + error.message + '</td></tr>';
     return;
   }
   if (!data || data.length === 0) {
-    tbl.innerHTML = '<tr><td colspan="9" class="empty">Belum ada transaksi</td></tr>';
+    tbl.innerHTML = '<tr><td colspan="9" class="empty">Tidak ada pesanan yang sedang berjalan</td></tr>';
     return;
   }
 
   data.forEach(t => riwayatMap[t.id] = t);
   tbl.innerHTML = data.map(t => `
     <tr>
-      <td><strong>${t.customer || '-'}</strong><br><small style="color:#64748b">${t.no_invoice || ''}</small></td>
+      <td><strong>${t.customer || '-'}</strong><br><small style="color:#64748b">${t.no_invoice || ''}</small>${t.no_hp ? '<br><small style="color:#15803d;white-space:nowrap">WA: ' + esc(t.no_hp) + '</small>' : ''}</td>
       <td>${t.nama_produk || '-'}<br><small style="color:#64748b">${t.nama_sepatu || ''}</small>${t.prioritas ? ' <span class="badge badge-proses">⚡ Prioritas</span>' : ''}</td>
       <td>${t.jumlah || 1}</td>
       <td>Rp ${formatRp(t.diskon || 0)}</td>
       <td><strong>Rp ${formatRp(t.total || 0)}</strong></td>
       <td style="white-space:nowrap">${tglDMY(t.tgl_masuk)}</td>
       <td style="white-space:nowrap">${tglDMY(t.tgl_keluar)}</td>
-      <td><span class="badge ${['selesai', 'diambil'].includes(t.status) ? 'badge-selesai' : 'badge-proses'}">${t.status || 'proses'}</span><br>${t.status_bayar === 'belum' ? '<span class="sb s-bayar">⏳ BELUM LUNAS</span>' : '<span class="sb s-lunas">✅ LUNAS</span>'}</td>
+      <td><div class="stat"><span class="badge ${['selesai', 'diambil'].includes(t.status) ? 'badge-selesai' : 'badge-proses'}">${t.status || 'proses'}</span>${t.status_bayar === 'belum' ? '<span class="sb s-bayar">⏳ BELUM LUNAS</span>' : '<span class="sb s-lunas">✅ LUNAS</span>'}</div></td>
       <td><div class="aksi">${(ROLES[currentRole] || ROLES.kasir).canFinish && !['selesai', 'diambil'].includes(t.status)
         ? `<button class="ak ak-utama" onclick="tandaiSelesai(${t.id})">${ikon('M5 13l4 4L19 7')}Selesai</button>` : ''}<button class="ak" onclick="kirimWa(riwayatMap[${t.id}])">${ikon('M21 3L10 14M21 3l-7 18-4-7-7-4z')}Nota</button><button class="ak" onclick="editDiskon(${t.id})">${ikon('M19 5L5 19M7 7h.01M17 17h.01')}Diskon</button>${currentRole === 'director' ? `<button class="ak ak-hapus" onclick="hapusRiwayat('transaksi', ${t.id})">${ikon('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13')}Hapus</button>` : ''}</div></td>
     </tr>
@@ -1496,7 +1548,7 @@ async function loadRingkas() {
   const donat = (judul, biaya, ket) => {
     const laba = a[0] - biaya, p = a[0] ? Math.min(100, biaya / a[0] * 100) : (biaya ? 100 : 0);
     const warna = a[0] || biaya ? `conic-gradient(#ffb4a2 0 ${p}%,#22d3ee ${p}%,#2563eb ${(p + 100) / 2}%,#7c3aed 100%)` : '#e2e8f0';
-    return `<div class="card smD"><span>${judul}</span><em style="background:${warna}"><u>${a[0] ? Math.round(laba / a[0] * 100) + '%' : '-'}</u></em><b style="color:${laba < 0 ? '#b91c1c' : '#15803d'}">${rp(laba)}</b><small>Pemasukan ${rp(a[0])}<br>${ket} ${rp(biaya)}</small></div>`;
+    return `<div class="card smD"><span>${judul}</span><em style="background:${warna}"><u>${a[0] ? Math.round(laba / a[0] * 100) + '%' : '-'}</u></em><b style="color:${laba < 0 ? '#b91c1c' : '#15803d'}">${rp(laba)}</b><div class="lg"><div><s class="titik biru"></s>Pemasukan<strong>${rp(a[0])}</strong></div><div><s class="titik jingga"></s>${ket}<strong>${rp(biaya)}</strong></div></div></div>`;
   };
   const fee = jml(ini.filter(x => x.kategori === 'Fee Teknisi'), 'Keluar');
   $('smDonat').innerHTML = donat('Laba kotor', fee, 'Fee teknisi') + donat('Laba bersih', a[1], 'Semua pengeluaran');
@@ -1507,9 +1559,6 @@ async function loadRingkas() {
   $('smHari').innerHTML = `<svg viewBox="0 0 364 182" width="100%" style="display:block;max-width:520px;margin:0 auto" text-anchor="middle" font-size="9" fill="#475569" role="img" aria-label="Pemasukan, pengeluaran, dan laba 7 hari">${tujuh.map((t, i) => `${batang(i * 52 + 6, per[i][0], '#0b63f6')}${batang(i * 52 + 27, per[i][1], '#475569')}<text x="${i * 52 + 26}" y="176"${t === hari ? ' font-weight="700" fill="#0b63f6"' : ''}>${t.slice(8)}/${t.slice(5, 7)}</text>`).join('')}<line x1="0" x2="364" y1="${Y(0)}" y2="${Y(0)}" stroke="#e2e8f0"/><polyline points="${per.map((p, i) => (i * 52 + 26) + ',' + Y(p[2])).join(' ')}" fill="none" stroke="#d99a16" stroke-width="2" stroke-dasharray="4 3"/></svg>`;
   const jm = per.reduce((s, p) => s + p[0], 0), jk = per.reduce((s, p) => s + p[1], 0);
   $('smKet').innerHTML = `<span><i style="background:#0b63f6"></i>Pemasukan: <b>${rp(jm)}</b></span><span><i style="background:#475569"></i>Pengeluaran: <b>${rp(jk)}</b></span><span style="color:#b7791f">- - Margin: <b>${jm ? Math.round((jm - jk) / jm * 100) + '%' : '-'}</b></span>`;
-  const g = {}; ini.filter(x => x.jenis === 'Masuk').forEach(x => { const n = ln(x.lapak); g[n] = (g[n] || 0) + x.nominal; });
-  const urut = Object.entries(g).sort((p, q) => q[1] - p[1]), top = urut.length ? urut[0][1] || 1 : 1;
-  $('smLapak').innerHTML = urut.map(([n, v]) => `<div class="smBar"><span><b>${esc(n)}</b>${rp(v)}</span><i style="width:${Math.max(0, v / top * 100)}%"></i></div>`).join('') || '<div class="empty">Belum ada pemasukan bulan ini</div>';
   const { data } = await db.from('kas').select('nominal').eq('status', 'menunggu');
   $('smInfo').innerHTML = data && data.length ? `<button type="button" class="smAjuan" onclick="switchTab('pengeluaran', $('tabBtn-pengeluaran'))">${data.length} pengajuan menunggu persetujuan (${rp(data.reduce((s, x) => s + x.nominal, 0))}). Ketuk untuk memeriksa.</button>` : '';
 }
@@ -2070,12 +2119,45 @@ let tabAktif = '', liveCh = null, liveTimer = null, liveOn = false;
 function refreshLive() {
   clearTimeout(liveTimer);
   liveTimer = setTimeout(() => {
+    muatNotif(false);
     if (tabAktif === 'laporan') loadLaporan();
     else if (tabAktif === 'antrian') loadAntrian();
     else if (tabAktif === 'riwayat') { loadRiwayat(); loadStats(); }
     else if (tabAktif === 'transaksi') loadKas();
     else if (tabAktif === 'gaji') loadGaji();
   }, 700);
+}
+// ============ NOTIFIKASI ============
+let notifSiap = [];
+function bukaNotif() { const p = $('notifPanel'); p.style.display = p.style.display === 'none' ? 'block' : 'none'; }
+function keTab(t) { $('notifPanel').style.display = 'none'; switchTab(t, $('tabBtn-' + t)); }
+function ingatkan(i) {
+  const o = notifSiap[i], n = noWa(o.no_hp) || noWa(prompt('Nomor WhatsApp customer:'));
+  if (n) bukaWa(n, 'Halo ' + o.customer + ', sepatu Anda (invoice ' + (o.no_invoice || '-') + ') sudah selesai dan siap diambil. Terima kasih - SHOEPERCLING.SC');
+}
+async function muatNotif(otomatis) {
+  if (!currentRole || !currentUser) return;
+  const f = q => currentLapak ? q.eq('lapak_id', currentLapak) : q;
+  const [a, k] = await Promise.all([f(db.from('transaksi').select('*').neq('status', 'diambil')),
+    currentRole === 'director' ? db.from('kas').select('nominal').eq('status', 'menunggu') : Promise.resolve({ data: [] })]);
+  if (a.error || k.error) return;
+  const per = {};
+  (a.data || []).forEach(x => { (per[x.no_invoice || 'id' + x.id] = per[x.no_invoice || 'id' + x.id] || []).push(x); });
+  const order = Object.values(per), hari = fd(new Date()), selesai = x => stNorm(x.status) === 'selesai';
+  const belum = order.map(o => o.filter(x => !selesai(x) && x.tgl_keluar && x.tgl_keluar <= hari)[0]).filter(Boolean);
+  notifSiap = order.filter(o => o.every(selesai)).map(o => o[0]);
+  const ajuan = k.data || [], tabs = (ROLES[currentRole] || ROLES.kasir).tabs;
+  const jumlah = ajuan.length + belum.length + notifSiap.length;
+  const tujuan = t => tabs.includes(t) ? ` onclick="keTab('${t}')"` : '';
+  const baris = x => `<b>${esc(x.customer || '-')}</b> <small>${esc(x.no_invoice || '')}</small>`;
+  let h = '';
+  if (ajuan.length) h += `<div class="ni"${tujuan('pengeluaran')}>🧾 <b>${ajuan.length} pengajuan</b> menunggu persetujuan (${rp(ajuan.reduce((t, x) => t + x.nominal, 0))})</div>`;
+  if (belum.length) h += '<h4>⏰ Harus selesai / terlambat</h4>' + belum.map(x => `<div class="ni"${tujuan('antrian')}>${baris(x)}<br><small style="color:${x.tgl_keluar < hari ? '#b91c1c' : '#b45309'}">${x.tgl_keluar < hari ? 'Terlambat, estimasi ' + tglDMY(x.tgl_keluar) : 'Harus selesai hari ini'}</small></div>`).join('');
+  if (notifSiap.length) h += '<h4>✅ Siap diambil</h4>' + notifSiap.map((x, i) => `<div class="ni">${baris(x)}${currentRole !== 'teknisi' ? ` <button type="button" class="ak" onclick="ingatkan(${i})">Kirim WA</button>` : ''}</div>`).join('');
+  $('notifPanel').innerHTML = h || '<div class="ni">Tidak ada notifikasi</div>';
+  $('notifAngka').textContent = jumlah || '';
+  $('notifBtn').style.display = 'block';
+  if (otomatis) $('notifPanel').style.display = jumlah ? 'block' : 'none';
 }
 function mulaiLive() {
   if (liveCh) return;
