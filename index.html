@@ -690,8 +690,7 @@ body:not(.login-mode) header{background:#34548a;border-bottom:3px solid #ddc08c}
       <div class="fgrid" id="antriFilter"></div>
       <div id="antriList"></div>
     </div>
-    <div id="modalStatus" class="modal" onclick="if (event.target === this) tutupDetail()"><div class="mbox" id="modalBody"></div></div>
-  </div>
+      </div>
 
   <!-- TAB REKAP TEKNISI -->
   <div id="tab-saya" class="panel hidden">
@@ -836,6 +835,7 @@ body:not(.login-mode) header{background:#34548a;border-bottom:3px solid #ddc08c}
   </div>
 </div>
 
+<div id="modalStatus" class="modal" onclick="if (event.target === this) tutupDetail()"><div class="mbox" id="modalBody"></div></div>
 <script>
 // ============ KONFIGURASI SUPABASE ============
 // GANTI DUA BARIS DI BAWAH INI dengan milikmu dari Supabase → Settings → API
@@ -1609,7 +1609,7 @@ async function ambilRiwayat(rg) {
   (tq.data || []).filter(x => x.status_bayar !== 'belum').forEach(x => r.push({ id: x.id, src: 'transaksi', tgl: x.tgl_bayar || x.tgl_masuk, lapak: x.lapak_id, jenis: 'Masuk', kategori: 'Treatment', diskon: x.diskon || 0, ket: (x.customer || '') + ' - ' + (x.nama_produk || ''), nominal: x.total || 0, order: (x.no_invoice ? (seen.has(x.no_invoice) ? 0 : (seen.add(x.no_invoice), 1)) : 1) }));
   (k.data || []).forEach(x => r.push({ id: x.id, src: 'kas', tgl: x.tanggal, lapak: x.lapak_id, jenis: x.jenis === 'masuk' ? 'Masuk' : 'Keluar', kategori: x.kategori || '-', ket: x.keterangan || '', nota: x.nota, nominal: x.nominal || 0 }));
   (g.data || []).forEach(x => r.push({ id: x.id, src: 'gaji', tgl: x.tgl_bayar, lapak: x.lapak_id, jenis: 'Keluar', kategori: 'Gaji', ket: 'Gaji ' + x.nama + ' (' + x.periode + ')' + (x.fee_otomatis ? ' - di luar fee, fee dicatat otomatis' : ''), nominal: gajiNonFee(x) }));
-  fees.forEach(x => r.push({ tgl: x.tgl, lapak: x.lapak_id, jenis: 'Keluar', kategori: 'Fee Teknisi', ket: x.teknisi + ' · ' + (x.no_invoice || '#' + x.id) + ' · ' + (x.nama_produk || '') + (x.prioritas ? ' ⚡' : ''), nominal: x.fee }));
+  fees.forEach(x => r.push({ tgl: x.tgl, lapak: x.lapak_id, jenis: 'Keluar', kategori: 'Fee Teknisi', fid: x.id, ket: x.teknisi + ' · ' + (x.no_invoice || '#' + x.id) + ' · ' + (x.nama_produk || '') + (x.prioritas ? ' ⚡' : ''), nominal: x.fee }));
   return r.sort((p, q) => p.tgl < q.tgl ? 1 : -1);
 }
 const jml = (r, j) => r.filter(x => x.jenis === j).reduce((s, x) => s + x.nominal, 0);
@@ -1618,17 +1618,13 @@ const jml = (r, j) => r.filter(x => x.jenis === j).reduce((s, x) => s + x.nomina
 // ringkasan sederhana di beranda
 async function loadRingkas() {
   const now = new Date(), th = now.getFullYear(), bl = now.getMonth();
-  const awal = fd(new Date(th, bl, 1)), hari = fd(now), awalLalu = fd(new Date(th, bl - 1, 1));
-  const batasLalu = fd(new Date(th, bl - 1, Math.min(now.getDate(), new Date(th, bl, 0).getDate())));
+  const [dari, sampai] = rentang();
   const tujuh = [6, 5, 4, 3, 2, 1, 0].map(n => fd(new Date(th, bl, now.getDate() - n)));
-  const r = await ambilRiwayat([awalLalu < tujuh[0] ? awalLalu : tujuh[0], hari]);
-  const ini = r.filter(x => x.tgl >= awal), lalu = r.filter(x => x.tgl >= awalLalu && x.tgl <= batasLalu);
+  const hari = tujuh[6];
+  const [ini, r] = await Promise.all([ambilRiwayat([dari, sampai]), ambilRiwayat([tujuh[0], tujuh[6]])]);
   const hitung = d => { const m = jml(d, 'Masuk'), k = jml(d, 'Keluar'); return [m, k, m - k]; };
-  const a = hitung(ini), b = hitung(lalu);
-  $('smKartu').innerHTML = ['Pemasukan', 'Pengeluaran', 'Laba bersih'].map((n, i) => {
-    const s = a[i] - b[i], baik = i === 1 ? s <= 0 : s >= 0;
-    return `<div class="card"><span>${n} bulan ini</span><b style="color:${i === 1 || a[i] < 0 ? '#b91c1c' : '#15803d'}">${rp(a[i])}</b><small style="color:${s ? (baik ? '#15803d' : '#b91c1c') : ''}">${s ? (s > 0 ? 'Naik ' : 'Turun ') + rp(Math.abs(s)) : 'Sama'} dari tanggal yang sama bulan lalu</small></div>`;
-  }).join('');
+  const a = hitung(ini);
+  $('smKartu').innerHTML = ['Pemasukan', 'Pengeluaran', 'Laba bersih'].map((n, i) => `<div class="card"><span>${n} periode ini</span><b style="color:${i === 1 || a[i] < 0 ? '#b91c1c' : '#15803d'}">${rp(a[i])}</b><small>${tglDMY(dari)} s/d ${tglDMY(sampai)}</small></div>`).join('');
   const donat = (judul, biaya, ket) => {
     const laba = a[0] - biaya, p = a[0] ? Math.min(100, biaya / a[0] * 100) : (biaya ? 100 : 0);
     const warna = a[0] || biaya ? `conic-gradient(#ffb4a2 0 ${p}%,#22d3ee ${p}%,#2563eb ${(p + 100) / 2}%,#7c3aed 100%)` : '#e2e8f0';
@@ -1721,7 +1717,7 @@ async function loadKas() {
   refreshRangeText();
   const { semua, r } = await dataLaporan();
   $('ringkasRiwayat').innerHTML = ringkasan(semua).map(([n, v]) => `<div style="display:flex;justify-content:space-between;padding:4px 0"><span>${n}</span><b>${rp(v)}</b></div>`).join('');
-  $('tblKas').innerHTML = r.length ? r.map(x => `<tr><td style="white-space:nowrap">${tglDMY(x.tgl)}</td><td>${ln(x.lapak)}</td><td><span class="badge ${x.jenis === 'Masuk' ? 'badge-selesai' : 'badge-proses'}">${x.jenis}</span></td><td>${esc(x.kategori)}</td><td>${esc(x.ket)}${tombolNota(x.nota)}</td><td>${rp(x.nominal)}</td><td>${currentRole === 'director' && x.id ? `<button class="btn btn-danger" onclick="hapusRiwayat('${x.src}', ${x.id})">🗑️ Hapus</button>` : ''}</td></tr>`).join('')
+  $('tblKas').innerHTML = r.length ? r.map(x => `<tr><td style="white-space:nowrap">${tglDMY(x.tgl)}</td><td>${ln(x.lapak)}</td><td><span class="badge ${x.jenis === 'Masuk' ? 'badge-selesai' : 'badge-proses'}">${x.jenis}</span></td><td>${esc(x.kategori)}</td><td>${esc(x.ket)}${tombolNota(x.nota)}</td><td>${rp(x.nominal)}</td><td>${currentRole === 'director' && x.id ? `<button class="btn btn-danger" onclick="hapusRiwayat('${x.src}', ${x.id})">🗑️ Hapus</button>` : currentRole === 'director' && x.fid ? `<div style="display:flex;gap:6px"><button class="ak" onclick="gantiFee(${x.fid})">Ganti</button><button class="ak ak-hapus" onclick="ubahFee(${x.fid}, null)">Hapus fee</button></div>` : ''}</td></tr>`).join('')
     : '<tr><td colspan="7" class="empty">Tidak ada transaksi pada periode ini</td></tr>';
 }
 
@@ -2110,6 +2106,18 @@ async function semuaBaris(buat) {
     if (!data.length) return { data: hasil, error: null };
     hasil = hasil.concat(data);
   }
+}
+async function gantiFee(id) {
+  await muatTeknisi();
+  $('modalBody').innerHTML = '<div class="mh"><h3>🧼 Ganti pencuci</h3><button onclick="tutupDetail()">✕</button></div>' + teknisiList.map((t, n) => `<div class="stp" onclick="ubahFee(${id}, ${n})"><b>${esc(t.nama)}</b></div>`).join('');
+  $('modalStatus').style.display = 'flex';
+}
+async function ubahFee(id, i) {
+  if (i === null && !confirm('Hapus fee ini? Order dan pemasukannya tetap ada, hanya nama pencucinya yang dikosongkan.')) return;
+  const nama = i === null ? null : teknisiList[i].nama;
+  const { data, error } = await db.from('transaksi').update({ teknisi: nama }).eq('id', id).select('id');
+  if (error || !data || !data.length) { alert('Gagal: ' + (error ? error.message : 'tidak diizinkan')); return; }
+  tutupDetail(); logAct((nama ? 'Ganti pencuci jadi ' + nama : 'Hapus fee') + ' (transaksi #' + id + ')'); loadKas();
 }
 async function ambilFee(a, b) {
   const lf = currentLapak || $('lapFilter').value;
