@@ -1224,6 +1224,7 @@ async function simpanLayanan() {
 
   const fee = parseInt(document.getElementById('inFeeLayanan').value) || 0;
   const fee_prioritas = parseInt(document.getElementById('inFeePrioLayanan').value) || 0;
+  if (fee < 0 || fee_prioritas < 0) { alertBox.innerHTML = '<div class="alert alert-error">Fee tidak boleh minus</div>'; return; }
   const { error } = await db.from('produk').insert({ nama, harga, fee, fee_prioritas });
   if (error) {
     alertBox.innerHTML = '<div class="alert alert-error">Gagal: ' + error.message + '</div>';
@@ -1241,7 +1242,7 @@ async function editFeeLayanan(id) {
   const l = layananList.find(x => x.id === id); if (!l) return;
   const f = prompt('Fee teknisi per sepatu untuk "' + l.nama + '" (Rp):', l.fee || 0); if (f === null) return;
   const p = prompt('Tambahan fee jika PRIORITAS per sepatu (Rp):', l.fee_prioritas || 0); if (p === null) return;
-  const { error } = await db.from('produk').update({ fee: parseInt(f) || 0, fee_prioritas: parseInt(p) || 0 }).eq('id', id);
+  const { error } = await db.from('produk').update({ fee: Math.max(0, parseInt(f) || 0), fee_prioritas: Math.max(0, parseInt(p) || 0) }).eq('id', id);
   if (error) { alert('Gagal menyimpan: ' + error.message + '\n\nJalankan di Supabase: alter table produk add column if not exists fee_prioritas integer not null default 0;'); return; }
   logAct('Ubah fee layanan ' + l.nama); loadLayanan();
 }
@@ -1332,7 +1333,10 @@ async function simpanTreatment() {
   const err = m => { al.innerHTML = '<div class="alert alert-error">' + m + '</div>'; };
   if (!customer) return err('Nama customer wajib diisi');
   if (!currentLapak && !$('inLapak').value) return err('Pilih lapak dulu');
-  if ($('inLayanan').value && !tambahItem()) return;
+  const adaIsian = $('inLayanan').value || $('inSepatu').value.trim() || (parseInt($('inJumlah').value) || 1) !== 1 || (parseInt($('inDiskon').value) || 0) !== 0 || $('inPrioritas').value === '1';
+  if (adaIsian && !tambahItem()) { al.scrollIntoView({ block: 'center' }); return; }
+  if (!$('inMasuk').value || !$('inKeluar').value) return err('Tanggal masuk dan selesai wajib diisi');
+  if ($('inKeluar').value < $('inMasuk').value) return err('Tanggal selesai tidak boleh sebelum tanggal masuk');
   if (!keranjang.length) return err('Tambahkan minimal satu item');
 
   btn.disabled = true; btn.textContent = 'Menyimpan...'; al.innerHTML = '';
@@ -1856,6 +1860,8 @@ function hitungGaji() {
 async function simpanGaji() {
   const v = id => parseInt($(id).value) || 0, nama = $('gNama').value.trim();
   if (!nama) { note('gajiAlert', 'Nama karyawan wajib diisi', false); return; }
+  if (!$('gPeriode').value || !$('gTgl').value) { note('gajiAlert', 'Periode dan tanggal bayar wajib diisi', false); return; }
+  if (['gPokok', 'gJml', 'gFee', 'gBonus', 'gPotong'].some(i => v(i) < 0) || hitungGaji() <= 0) { note('gajiAlert', 'Angka tidak boleh minus dan total gaji harus lebih dari 0', false); return; }
   const row = { nama, lapak_id: parseInt($('gLapak').value) || null, periode: $('gPeriode').value, tgl_bayar: $('gTgl').value, pokok: v('gPokok'), jml_sepatu: v('gJml'), fee_sepatu: v('gFee'), bonus: v('gBonus'), potongan: v('gPotong'), total: hitungGaji() };
   if (feeAuto !== null) row.fee_otomatis = true;
   else if (row.jml_sepatu * row.fee_sepatu > 0) {
