@@ -1125,8 +1125,8 @@ function showApp() {
   switchTab(cfg.tabs[0], document.getElementById('tabBtn-' + cfg.tabs[0]));
 
   // Set tanggal default
-  const today = new Date().toISOString().split('T')[0];
-  const besok = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+  const today = fd(new Date());
+  const besok = fd(new Date(Date.now() + 86400000));
   document.getElementById('inMasuk').value = today;
   document.getElementById('inKeluar').value = besok;
 
@@ -1182,7 +1182,7 @@ async function loadLayanan() {
   const sel = document.getElementById('inLayanan');
   sel.innerHTML = '<option value="">-- Pilih Layanan --</option>';
   tampil.forEach(l => {
-    sel.innerHTML += `<option value="${l.id}" data-harga="${l.harga}" data-nama="${l.nama}">${l.nama} — Rp ${formatRp(l.harga)}</option>`;
+    sel.innerHTML += `<option value="${l.id}" data-harga="${l.harga}" data-nama="${esc(l.nama)}">${esc(l.nama)} — Rp ${formatRp(l.harga)}</option>`;
   });
 
   // Isi tabel layanan
@@ -1192,7 +1192,7 @@ async function loadLayanan() {
   } else {
     tbl.innerHTML = tampil.map(l => `
       <tr>
-        <td>${l.nama}</td>
+        <td>${esc(l.nama)}</td>
         <td>Rp ${formatRp(l.harga)}</td>
         <td>Rp ${formatRp(l.fee || 0)}</td>
         <td>Rp ${formatRp(l.fee_prioritas || 0)}</td>
@@ -1305,13 +1305,15 @@ function tambahItem() {
   const sel = $('inLayanan'), opt = sel.options[sel.selectedIndex], al = $('kasirAlert');
   if (!sel.value) { al.innerHTML = '<div class="alert alert-error">Pilih layanan dulu</div>'; return false; }
   const jumlah = parseInt($('inJumlah').value) || 1, diskon = parseInt($('inDiskon').value) || 0, harga = parseInt(opt.dataset.harga) || 0, prio = $('inPrioritas').value === '1';
+  const kotor = harga * jumlah + (prio ? BIAYA_PRIORITAS * jumlah : 0);
+  if (jumlah < 1 || diskon < 0 || diskon > kotor) { al.innerHTML = '<div class="alert alert-error">Jumlah minimal 1, dan diskon harus antara 0 dan ' + formatRp(Math.max(0, kotor)) + '</div>'; return false; }
   keranjang.push({ produk_id: parseInt(sel.value), nama_produk: opt.dataset.nama, nama_sepatu: $('inSepatu').value.trim(), jumlah, diskon, prioritas: prio, total: Math.max(0, harga * jumlah - diskon + (prio ? BIAYA_PRIORITAS * jumlah : 0)) });
   al.innerHTML = ''; sel.value = ''; $('inSepatu').value = ''; $('inJumlah').value = '1'; $('inDiskon').value = '0'; $('inPrioritas').value = '0';
   renderKeranjang(); return true;
 }
 function hapusItem(i) { keranjang.splice(i, 1); renderKeranjang(); }
 function renderKeranjang() {
-  $('tblKeranjang').innerHTML = keranjang.length ? keranjang.map((x, i) => `<tr><td>${x.nama_sepatu || '-'}</td><td>${x.nama_produk}${x.prioritas ? ' <b style="color:#34548a">⚡ Prioritas</b>' : ''}</td><td>${x.jumlah}</td><td>Rp ${formatRp(x.diskon)}</td><td>Rp ${formatRp(x.total)}</td><td><button class="btn btn-danger" onclick="hapusItem(${i})">✕</button></td></tr>`).join('')
+  $('tblKeranjang').innerHTML = keranjang.length ? keranjang.map((x, i) => `<tr><td>${esc(x.nama_sepatu || '-')}</td><td>${esc(x.nama_produk)}${x.prioritas ? ' <b style="color:#34548a">⚡ Prioritas</b>' : ''}</td><td>${x.jumlah}</td><td>Rp ${formatRp(x.diskon)}</td><td>Rp ${formatRp(x.total)}</td><td><button class="btn btn-danger" onclick="hapusItem(${i})">✕</button></td></tr>`).join('')
     : '<tr><td colspan="6" class="empty">Belum ada item. Pilih layanan lalu tekan Tambah Item.</td></tr>';
   hitungTotal();
 }
@@ -1355,12 +1357,21 @@ function noWa(h) {
   if (n.startsWith('0')) n = '62' + n.slice(1); else if (n.startsWith('8')) n = '62' + n;
   return n;
 }
+function statusBayar(it) {
+  const b = it.filter(x => x.status_bayar === 'belum');
+  return !b.length ? 'Lunas' : b.length === it.length ? 'Belum lunas' : 'Sebagian lunas (sisa Rp ' + formatRp(b.reduce((s, x) => s + (x.total || 0), 0)) + ')';
+}
 function teksNota(o) {
   const it = o.items || [], tot = it.reduce((s, x) => s + (x.total || 0), 0);
   const baris = it.map((x, i) => `${i + 1}. ${x.nama_sepatu ? x.nama_sepatu + ' - ' : ''}${x.nama_produk}${x.prioritas ? ' (Prioritas +Rp ' + formatRp(BIAYA_PRIORITAS * x.jumlah) + ')' : ''} x${x.jumlah} = Rp ${formatRp(x.total || 0)}${x.diskon ? ' (diskon Rp ' + formatRp(x.diskon) + ')' : ''}`).join('\n');
-  return `*SHOEPERCLING.SC*\nNota Online${o.lapak_id ? ' - ' + ln(o.lapak_id) : ''}\n\nNo. Invoice: ${o.no_invoice || '-'}\nCustomer: ${o.customer}\nTanggal masuk: ${tglDMY(o.tgl_masuk)}\nEstimasi selesai: ${tglDMY(o.tgl_keluar)}\n\n${baris}\n\n*Total: Rp ${formatRp(tot)}*${it[0] && it[0].status_bayar ? '\nPembayaran: ' + (it[0].status_bayar === 'lunas' ? 'Lunas' : 'Belum lunas') : ''}\n\nTerima kasih sudah mempercayakan sepatu Anda kepada kami 🙏`;
+  return `*SHOEPERCLING.SC*\nNota Online${o.lapak_id ? ' - ' + ln(o.lapak_id) : ''}\n\nNo. Invoice: ${o.no_invoice || '-'}\nCustomer: ${o.customer}\nTanggal masuk: ${tglDMY(o.tgl_masuk)}\nEstimasi selesai: ${tglDMY(o.tgl_keluar)}\n\n${baris}\n\n*Total: Rp ${formatRp(tot)}*${it[0] && it[0].status_bayar ? '\nPembayaran: ' + statusBayar(it) : ''}\n\nTerima kasih sudah mempercayakan sepatu Anda kepada kami 🙏`;
 }
-function orderDari(t) { return { ...t, items: t.no_invoice ? Object.values(riwayatMap).filter(x => x.no_invoice === t.no_invoice) : [t] }; }
+async function orderDari(t) {
+  if (!t.no_invoice) return { ...t, items: [t] };
+  const { data, error } = await db.from('transaksi').select('*').eq('no_invoice', t.no_invoice).order('id');
+  if (error || !data.length) { alert('Gagal mengambil data invoice'); return null; }
+  return { ...data[0], items: data };
+}
 function tampilNota(o) { lastNota = o; $('notaText').textContent = teksNota(o); $('notaBox').style.display = 'block'; }
 function pdfNota(o) {
   const { jsPDF } = window.jspdf, d = new jsPDF({ format: 'a5' });
@@ -1389,7 +1400,7 @@ function pdfNota(o) {
   let y = d.lastAutoTable.finalY + 8;
   if (y > d.internal.pageSize.getHeight() - 20) { d.addPage(); y = 15; }
   d.setFontSize(10);
-  if (it[0] && it[0].status_bayar) d.text('Pembayaran: ' + (it[0].status_bayar === 'lunas' ? 'Lunas' : 'Belum lunas'), 14, y);
+  if (it[0] && it[0].status_bayar) d.text('Pembayaran: ' + statusBayar(it), 14, y);
   d.text('Terima kasih sudah mempercayakan sepatu Anda kepada kami.', w / 2, y + 9, { align: 'center' });
   const nama = 'Nota-' + String(o.no_invoice || o.customer || 'order').replace(/[^\w-]+/g, '-') + '.pdf';
   return new File([d.output('blob')], nama, { type: 'application/pdf' });
@@ -1401,7 +1412,8 @@ function unduhFile(file) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 async function kirimWa(t) {
-  t = t || lastNota; if (!t) return; if (!t.items) t = orderDari(t);
+  t = t || lastNota; if (!t) return; if (!t.items) t = await orderDari(t);
+  if (!t) return;
   try {
     const file = pdfNota(t), n = noWa(t.no_hp);
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -1428,10 +1440,10 @@ function salinNota() { navigator.clipboard.writeText(teksNota(lastNota)).then(()
 
 // ============ STATISTIK ============
 async function loadStats() {
-  const today = new Date().toISOString().split('T')[0];
+  const today = fd(new Date());
 
-  const { data: hariIni } = await fl(db.from('transaksi').select('total').eq('tgl_masuk', today));
-  const { data: proses } = await fl(db.from('transaksi').select('id').in('status', ['proses', 'antri', 'cleaning', 'qc']));
+  const { data: hariIni } = await semuaBaris(() => fl(db.from('transaksi').select('id').eq('tgl_masuk', today)));
+  const { data: proses } = await semuaBaris(() => fl(db.from('transaksi').select('id').in('status', ['proses', 'antri', 'cleaning', 'qc'])));
 
   document.getElementById('statHariIni').textContent = (hariIni || []).length;
   document.getElementById('statProses').textContent = (proses || []).length;
@@ -1485,8 +1497,8 @@ async function loadRiwayat() {
   data.forEach(t => riwayatMap[t.id] = t);
   tbl.innerHTML = data.map(t => `
     <tr>
-      <td><strong>${t.customer || '-'}</strong><br><small style="color:#64748b">${t.no_invoice || ''}</small>${t.no_hp ? '<br><small style="color:#15803d;white-space:nowrap">WA: ' + esc(t.no_hp) + '</small>' : ''}</td>
-      <td>${t.nama_produk || '-'}<br><small style="color:#64748b">${t.nama_sepatu || ''}</small>${t.prioritas ? ' <span class="badge badge-proses">⚡ Prioritas</span>' : ''}</td>
+      <td><strong>${esc(t.customer || '-')}</strong><br><small style="color:#64748b">${esc(t.no_invoice || '')}</small>${t.no_hp ? '<br><small style="color:#15803d;white-space:nowrap">WA: ' + esc(t.no_hp) + '</small>' : ''}</td>
+      <td>${esc(t.nama_produk || '-')}<br><small style="color:#64748b">${esc(t.nama_sepatu || '')}</small>${t.prioritas ? ' <span class="badge badge-proses">⚡ Prioritas</span>' : ''}</td>
       <td>${t.jumlah || 1}</td>
       <td>Rp ${formatRp(t.diskon || 0)}</td>
       <td><strong>Rp ${formatRp(t.total || 0)}</strong></td>
@@ -1499,8 +1511,18 @@ async function loadRiwayat() {
   `).join('');
 }
 
-async function tandaiSelesai(id) {
-  const { error } = await db.from('transaksi').update({ status: 'selesai' }).eq('id', id);
+async function tandaiSelesai(id, i) {
+  const x = riwayatMap[id] || {};
+  await muatTeknisi();
+  if (!x.teknisi && i === undefined && teknisiList.length) {
+    $('modalBody').innerHTML = '<div class="mh"><h3>🧼 Siapa yang mencuci?</h3><button onclick="tutupDetail()">✕</button></div>' + teknisiList.map((t, n) => `<div class="stp" onclick="tandaiSelesai(${id}, ${n})"><b>${esc(t.nama)}</b></div>`).join('');
+    $('modalStatus').style.display = 'flex'; return;
+  }
+  const upd = { status: 'selesai', tgl_selesai: fd(new Date()) };
+  if (!x.tgl_mulai) upd.tgl_mulai = fd(new Date());
+  if (i !== undefined) upd.teknisi = teknisiList[i].nama;
+  tutupDetail();
+  const { error } = await db.from('transaksi').update(upd).eq('id', id);
   if (error) { alert('Gagal update: ' + error.message); return; }
   loadStats();
   loadRiwayat();
@@ -1517,7 +1539,7 @@ const fl = q => currentLapak ? q.eq('lapak_id', currentLapak) : q;
 async function loadLapakList() {
   const { data } = await db.from('lapak').select('*').order('nama');
   lapakList = data || [];
-  const opt = lapakList.map(l => `<option value="${l.id}">${l.nama}</option>`).join('');
+  const opt = lapakList.map(l => `<option value="${l.id}">${esc(l.nama)}</option>`).join('');
   const cur = $('lapFilter').value;
   $('lapFilter').innerHTML = '<option value="">Semua Lapak</option>' + opt; $('lapFilter').value = cur;
   ['gLapak', 'inLapak'].forEach(i => $(i).innerHTML = opt);
@@ -1525,7 +1547,7 @@ async function loadLapakList() {
   $('aLapak').innerHTML = '<option value="">Semua lapak</option>' + opt;
 }
 function renderLapak() {
-  $('tblLapak').innerHTML = lapakList.length ? lapakList.map(l => `<tr><td><b>${l.nama}</b></td><td>${l.alamat || '-'}</td><td><button class="btn btn-danger" onclick="hapusLapak(${l.id})">Hapus</button></td></tr>`).join('')
+  $('tblLapak').innerHTML = lapakList.length ? lapakList.map(l => `<tr><td><b>${esc(l.nama)}</b></td><td>${esc(l.alamat || '-')}</td><td><button class="btn btn-danger" onclick="hapusLapak(${l.id})">Hapus</button></td></tr>`).join('')
     : '<tr><td colspan="3" class="empty">Belum ada lapak</td></tr>';
 }
 async function simpanLapak() {
@@ -1565,11 +1587,12 @@ function refreshPeriode() {
 async function ambilRiwayat(rg) {
   const [a, b] = rg || rentang(), lf = currentLapak || $('lapFilter').value;
   const f = q => lf ? q.eq('lapak_id', lf) : q;
-  let tq = await f(db.from('transaksi').select('*').or(`and(tgl_bayar.gte.${a},tgl_bayar.lte.${b}),and(tgl_bayar.is.null,tgl_masuk.gte.${a},tgl_masuk.lte.${b})`));
-  if (tq.error) tq = await f(db.from('transaksi').select('*').gte('tgl_masuk', a).lte('tgl_masuk', b));
+  let tq = await semuaBaris(() => f(db.from('transaksi').select('*').or(`and(tgl_bayar.gte.${a},tgl_bayar.lte.${b}),and(tgl_bayar.is.null,tgl_masuk.gte.${a},tgl_masuk.lte.${b})`)));
+  if (tq.error) tq = await semuaBaris(() => f(db.from('transaksi').select('*').gte('tgl_masuk', a).lte('tgl_masuk', b)));
   const [k, g] = await Promise.all([
-    f(db.from('kas').select('*').eq('status', 'disetujui').gte('tanggal', a).lte('tanggal', b)),
-    f(db.from('gaji').select('*').gte('tgl_bayar', a).lte('tgl_bayar', b))]);
+    semuaBaris(() => f(db.from('kas').select('*').eq('status', 'disetujui').gte('tanggal', a).lte('tanggal', b))),
+    semuaBaris(() => f(db.from('gaji').select('*').gte('tgl_bayar', a).lte('tgl_bayar', b)))]);
+  if (tq.error || k.error || g.error) alert('Sebagian data laporan gagal dimuat, jangan dipakai dulu. Coba muat ulang.');
   const fees = await ambilFee(a, b);
   const r = [], seen = new Set();
   (tq.data || []).filter(x => x.status_bayar !== 'belum').forEach(x => r.push({ id: x.id, src: 'transaksi', tgl: x.tgl_bayar || x.tgl_masuk, lapak: x.lapak_id, jenis: 'Masuk', kategori: 'Treatment', diskon: x.diskon || 0, ket: (x.customer || '') + ' - ' + (x.nama_produk || ''), nominal: x.total || 0, order: (x.no_invoice ? (seen.has(x.no_invoice) ? 0 : (seen.add(x.no_invoice), 1)) : 1) }));
@@ -1616,7 +1639,7 @@ async function loadLaporan() {
   loadRingkas();
   refreshRangeText(); loadOps();
   const lf = currentLapak || $('lapFilter').value, f = q => lf ? q.eq('lapak_id', lf) : q;
-  const [r, t, k, g, fa] = await Promise.all([ambilRiwayat(), f(db.from('transaksi').select('total,status_bayar')), f(db.from('kas').select('jenis,nominal').eq('status', 'disetujui')), f(db.from('gaji').select('*')), ambilFee(null, null)]);
+  const [r, t, k, g, fa] = await Promise.all([ambilRiwayat(), semuaBaris(() => f(db.from('transaksi').select('total,status_bayar'))), semuaBaris(() => f(db.from('kas').select('jenis,nominal').eq('status', 'disetujui'))), semuaBaris(() => f(db.from('gaji').select('*'))), ambilFee(null, null)]);
   const kd = k.data || [], sm = x => (x.data || []).reduce((s, y) => s + (y.total || 0), 0);
   const tm = sm({ data: (t.data || []).filter(y => y.status_bayar !== 'belum') }) + kd.filter(x => x.jenis === 'masuk').reduce((s, x) => s + x.nominal, 0);
   const tk = kd.filter(x => x.jenis === 'keluar').reduce((s, x) => s + x.nominal, 0) + (g.data || []).reduce((s, x) => s + gajiNonFee(x), 0) + fa.reduce((s, x) => s + x.fee, 0);
@@ -1626,7 +1649,7 @@ async function loadLaporan() {
   $('lOmzet').textContent = rp(m); $('lKeluar').textContent = rp(kk); $('lLaba').textContent = rp(l);
   $('lLaba').className = 'big ' + (l < 0 ? 'r' : ''); $('lMargin').textContent = pct(l); $('lRasio').textContent = pct(kk);
   $('lOrder').textContent = r.filter(x => x.order).length;
-  $('tblTerakhir').innerHTML = r.slice(0, 8).map(x => `<tr><td style="white-space:nowrap">${tglDMY(x.tgl)}</td><td>${x.ket}</td><td>${x.kategori}</td><td style="text-align:right;font-weight:600;color:${x.jenis === 'Masuk' ? '#15803d' : '#b91c1c'}">${x.jenis === 'Masuk' ? '+' : '-'}${rp(x.nominal)}</td></tr>`).join('')
+  $('tblTerakhir').innerHTML = r.slice(0, 8).map(x => `<tr><td style="white-space:nowrap">${tglDMY(x.tgl)}</td><td>${esc(x.ket)}</td><td>${esc(x.kategori)}</td><td style="text-align:right;font-weight:600;color:${x.jenis === 'Masuk' ? '#15803d' : '#b91c1c'}">${x.jenis === 'Masuk' ? '+' : '-'}${rp(x.nominal)}</td></tr>`).join('')
     || '<tr><td colspan="4" class="empty">Belum ada transaksi pada periode ini</td></tr>';
   const semua = !lf; $('perLapakBox').style.display = semua ? 'block' : 'none';
   if (!semua) return;
@@ -1637,7 +1660,7 @@ async function loadLaporan() {
     return `<details class="lc smLc"><summary><b>${esc(ln(e.id))}</b><b style="color:${w}">${rp(e.l)}</b></summary><div class="pb"><i style="width:${pr}%"></i></div><div class="lcs"><div><small>Omzet</small><b>${rp(e.m)}</b></div><div><small>Pengeluaran</small><b style="color:#b91c1c">${rp(e.k)}</b></div><div><small>Laba</small><b style="color:${w}">${rp(e.l)}</b></div></div><button type="button" class="ak" style="margin-top:10px" onclick="pilihLapak('${e.id}')">Detail →</button></details>`; }).join('')
     || '<div class="empty">Belum ada lapak. Tambah di menu Manajemen Lapak.</div>';
   const mx = Math.max(1, ...rows.flatMap(e => [e.m, e.k]));
-  $('chartLapak').innerHTML = rows.map(e => `<div class="grp"><div class="bars"><i class="bg" style="height:${e.m / mx * 100}%" title="${rp(e.m)}"></i><i class="br" style="height:${e.k / mx * 100}%" title="${rp(e.k)}"></i></div><span>${ln(e.id)}</span></div>`).join('');
+  $('chartLapak').innerHTML = rows.map(e => `<div class="grp"><div class="bars"><i class="bg" style="height:${e.m / mx * 100}%" title="${rp(e.m)}"></i><i class="br" style="height:${e.k / mx * 100}%" title="${rp(e.k)}"></i></div><span>${esc(ln(e.id))}</span></div>`).join('');
 }
 function toggleMenu() { document.querySelector('.tabs').classList.toggle('open'); $('scrim').classList.toggle('open'); }
 function setPeriode(v) {
@@ -1652,6 +1675,7 @@ function pakaiKustom() {
 function geser(n) {
   if ($('lapPeriode').value === 'kustom') return;
   const t = new Date(($('lapTgl').value || fd(new Date())) + 'T00:00:00'), p = $('lapPeriode').value;
+  if (p !== 'minggu') t.setDate(1);
   if (p === 'minggu') t.setDate(t.getDate() + 7 * n); else if (p === 'bulan') t.setMonth(t.getMonth() + n); else t.setFullYear(t.getFullYear() + n);
   $('lapTgl').value = fd(t); refreshPeriode();
 }
@@ -1662,7 +1686,7 @@ async function loadKategori() {
   const { data } = await db.from('kategori').select('*').order('nama');
   kategoriList = data || [];
   $('tblKategori').innerHTML = kategoriList.length ? kategoriList.map(k =>
-    `<tr><td>${k.nama}</td><td>${k.jenis === 'masuk' ? 'Pemasukan' : 'Pengeluaran'}</td><td><button class="btn btn-danger" onclick="hapusKategori(${k.id})">Hapus</button></td></tr>`).join('')
+    `<tr><td>${esc(k.nama)}</td><td>${k.jenis === 'masuk' ? 'Pemasukan' : 'Pengeluaran'}</td><td><button class="btn btn-danger" onclick="hapusKategori(${k.id})">Hapus</button></td></tr>`).join('')
     : '<tr><td colspan="3" class="empty">Belum ada kategori</td></tr>';
 }
 async function simpanKategori() {
@@ -1679,7 +1703,7 @@ async function loadKas() {
   refreshRangeText();
   const { semua, r } = await dataLaporan();
   $('ringkasRiwayat').innerHTML = ringkasan(semua).map(([n, v]) => `<div style="display:flex;justify-content:space-between;padding:4px 0"><span>${n}</span><b>${rp(v)}</b></div>`).join('');
-  $('tblKas').innerHTML = r.length ? r.map(x => `<tr><td style="white-space:nowrap">${tglDMY(x.tgl)}</td><td>${ln(x.lapak)}</td><td><span class="badge ${x.jenis === 'Masuk' ? 'badge-selesai' : 'badge-proses'}">${x.jenis}</span></td><td>${x.kategori}</td><td>${x.ket}${tombolNota(x.nota)}</td><td>${rp(x.nominal)}</td><td>${currentRole === 'director' && x.id ? `<button class="btn btn-danger" onclick="hapusRiwayat('${x.src}', ${x.id})">🗑️ Hapus</button>` : ''}</td></tr>`).join('')
+  $('tblKas').innerHTML = r.length ? r.map(x => `<tr><td style="white-space:nowrap">${tglDMY(x.tgl)}</td><td>${ln(x.lapak)}</td><td><span class="badge ${x.jenis === 'Masuk' ? 'badge-selesai' : 'badge-proses'}">${x.jenis}</span></td><td>${esc(x.kategori)}</td><td>${esc(x.ket)}${tombolNota(x.nota)}</td><td>${rp(x.nominal)}</td><td>${currentRole === 'director' && x.id ? `<button class="btn btn-danger" onclick="hapusRiwayat('${x.src}', ${x.id})">🗑️ Hapus</button>` : ''}</td></tr>`).join('')
     : '<tr><td colspan="7" class="empty">Tidak ada transaksi pada periode ini</td></tr>';
 }
 
@@ -1820,6 +1844,13 @@ async function simpanGaji() {
   if (!nama) { note('gajiAlert', 'Nama karyawan wajib diisi', false); return; }
   const row = { nama, lapak_id: parseInt($('gLapak').value) || null, periode: $('gPeriode').value, tgl_bayar: $('gTgl').value, pokok: v('gPokok'), jml_sepatu: v('gJml'), fee_sepatu: v('gFee'), bonus: v('gBonus'), potongan: v('gPotong'), total: hitungGaji() };
   if (feeAuto !== null) row.fee_otomatis = true;
+  else if (row.jml_sepatu * row.fee_sepatu > 0) {
+    const ada = (await ambilFee(row.periode + '-01', row.periode + '-31')).some(x => (x.teknisi || '').trim().toLowerCase() === nama.toLowerCase());
+    if (ada) {
+      if (!confirm('Fee ' + nama + ' periode ini sudah tercatat otomatis dari antrian. Simpan gaji ini tanpa menghitung fee dua kali di laporan?')) return;
+      row.fee_otomatis = true;
+    }
+  }
   const { error } = await db.from('gaji').insert(row);
   if (error) { note('gajiAlert', 'Gagal: ' + error.message + (/fee_otomatis/.test(error.message) ? ' — jalankan di Supabase: alter table gaji add column if not exists fee_otomatis boolean default false;' : ''), false); return; }
   logAct('Input gaji ' + nama + ' ' + rp(row.total)); note('gajiAlert', '✅ Gaji tersimpan. Klik "Slip PDF" di tabel.', true);
@@ -1829,7 +1860,7 @@ async function loadGaji() {
   isiTeknisiSelect();
   const { data } = await db.from('gaji').select('*').order('id', { ascending: false }).limit(50);
   gajiList = data || [];
-  $('tblGaji').innerHTML = gajiList.length ? gajiList.map(g => `<tr><td>${g.nama}</td><td>${ln(g.lapak_id)}</td><td>${g.periode}</td><td>${rp(g.total)}</td><td><button class="btn btn-red btn-sm" onclick="slipPdf(${g.id})">Slip PDF</button> <button class="btn btn-danger" onclick="hapusGaji(${g.id})">Hapus</button></td></tr>`).join('')
+  $('tblGaji').innerHTML = gajiList.length ? gajiList.map(g => `<tr><td>${esc(g.nama)}</td><td>${ln(g.lapak_id)}</td><td>${esc(g.periode)}</td><td>${rp(g.total)}</td><td><button class="btn btn-red btn-sm" onclick="slipPdf(${g.id})">Slip PDF</button> <button class="btn btn-danger" onclick="hapusGaji(${g.id})">Hapus</button></td></tr>`).join('')
     : '<tr><td colspan="5" class="empty">Belum ada data gaji</td></tr>';
 }
 async function hapusGaji(id) {
@@ -1889,7 +1920,7 @@ async function slipPdf(id) {
 // ---- Aktivitas ----
 async function loadAktivitas() {
   const { data } = await db.from('aktivitas').select('*').order('id', { ascending: false }).limit(100);
-  $('tblAktivitas').innerHTML = (data || []).length ? data.map(a => `<tr><td>${new Date(a.created_at).toLocaleString('id-ID')}</td><td>${a.user_email}</td><td>${a.aksi}</td></tr>`).join('')
+  $('tblAktivitas').innerHTML = (data || []).length ? data.map(a => `<tr><td>${new Date(a.created_at).toLocaleString('id-ID')}</td><td>${esc(a.user_email)}</td><td>${esc(a.aksi)}</td></tr>`).join('')
     : '<tr><td colspan="3" class="empty">Belum ada aktivitas</td></tr>';
 }
 
@@ -1929,7 +1960,7 @@ async function restoreData(inp) {
 // ---- Akun & hak akses ----
 async function loadAkun() {
   const { data } = await db.from('akun').select('*').order('id');
-  $('tblAkun').innerHTML = (data || []).length ? data.map(a => `<tr><td>${a.email}</td><td>${a.nama || '-'}</td><td>${(ROLES[a.role] || {}).label || a.role}</td><td>${a.lapak_id ? ln(a.lapak_id) : 'Semua'}</td><td><button class="btn btn-danger" onclick="hapusAkun(${a.id})">Hapus</button></td></tr>`).join('')
+  $('tblAkun').innerHTML = (data || []).length ? data.map(a => `<tr><td>${esc(a.email)}</td><td>${esc(a.nama || '-')}</td><td>${(ROLES[a.role] || {}).label || a.role}</td><td>${a.lapak_id ? ln(a.lapak_id) : 'Semua'}</td><td><button class="btn btn-danger" onclick="hapusAkun(${a.id})">Hapus</button></td></tr>`).join('')
     : '<tr><td colspan="5" class="empty">Belum ada akun</td></tr>';
 }
 async function simpanAkun() {
@@ -1969,8 +2000,8 @@ const tglID = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('id-ID', { d
 
 async function loadAntrian() {
   await muatTeknisi();
-  const { data } = await fl(db.from('transaksi').select('*').order('id', { ascending: false }).limit(300));
-  antriData = (data || []).map(x => ({ ...x, st: stNorm(x.status) }));
+  const { data } = await semuaBaris(() => fl(db.from('transaksi').select('*').or('status.is.null,status.neq.diambil')));
+  antriData = (data || []).reverse().map(x => ({ ...x, st: stNorm(x.status) }));
   const j = new Date(); $('antriInfo').textContent = (liveOn ? 'Live · ' : 'Sistem terhubung · ') + 'Diperbarui ' + String(j.getHours()).padStart(2, '0') + '.' + String(j.getMinutes()).padStart(2, '0');
   renderAntrian();
 }
@@ -1987,8 +2018,8 @@ function renderAntrian() {
   $('antriList').innerHTML = list.map(x => {
     const nx = URUT[URUT.indexOf(x.st) + 1];
     const aksi = x.st === 'selesai' ? `<button class="bt g" onclick="ubahStatus(${x.id},'diambil')">Tandai Diambil ✓</button>` : `<button class="bt b" onclick="ubahStatus(${x.id},'${nx}')">Lanjut: ${STATUS[nx].lb} →</button>`;
-    return `<div class="oc"><div class="oh"><b>${x.no_invoice || '#' + x.id}</b><span class="sb s-${x.st}">${STATUS[x.st].ic} ${STATUS[x.st].lb}</span>${x.status_bayar === 'belum' ? '<span class="sb s-bayar">⏳ BELUM LUNAS</span>' : '<span class="sb s-lunas">✅ LUNAS</span>'}${x.prioritas ? '<span class="sb s-pri">PRIORITY</span>' : ''}</div>
-      <div class="ot">${x.customer || '-'} · ${x.nama_produk || '-'}</div>
+    return `<div class="oc"><div class="oh"><b>${esc(x.no_invoice || '#' + x.id)}</b><span class="sb s-${x.st}">${STATUS[x.st].ic} ${STATUS[x.st].lb}</span>${x.status_bayar === 'belum' ? '<span class="sb s-bayar">⏳ BELUM LUNAS</span>' : '<span class="sb s-lunas">✅ LUNAS</span>'}${x.prioritas ? '<span class="sb s-pri">PRIORITY</span>' : ''}</div>
+      <div class="ot">${esc(x.customer || '-')} · ${esc(x.nama_produk || '-')}</div>
       <div class="om">${x.jumlah || 1} pasang${x.nama_sepatu ? ' · ' + x.nama_sepatu : ''} · ${ln(x.lapak_id)}${x.teknisi ? ' · 🧼 ' + esc(x.teknisi) : ''}</div>
       <div class="oe">⏰ Estimasi selesai: ${tglID(x.tgl_keluar)}</div>
       <div class="ob"><button class="bt" onclick="bukaDetail(${x.id})">Detail</button>${aksi}</div></div>`;
@@ -1998,7 +2029,7 @@ function bukaDetail(id) {
   const x = antriData.find(r => r.id === id); if (!x) return;
   const idx = URUT.indexOf(x.st), row = (a, b) => `<div class="dr"><span>${a}</span><b>${b}</b></div>`;
   const steps = URUT.map((k, i) => `<div class="stp ${i === idx ? 'cur' : ''}" onclick="ubahStatus(${x.id},'${k}')"><div class="sc ${i < idx ? 'past' : i === idx ? 'now' : ''}">${i < idx ? '✓' : STATUS[k].ic}</div><div><b>${STATUS[k].lb}${i === idx ? ' · saat ini' : ''}</b><small>${STATUS[k].ds}</small></div></div>`).join('');
-  $('modalBody').innerHTML = `<div class="mh"><div><h3>📋 Status Pengerjaan</h3><small>${x.no_invoice || ''} · ${x.customer || ''}</small></div><button onclick="tutupDetail()">✕</button></div>
+  $('modalBody').innerHTML = `<div class="mh"><div><h3>📋 Status Pengerjaan</h3><small>${esc(x.no_invoice || '')} · ${esc(x.customer || '')}</small></div><button onclick="tutupDetail()">✕</button></div>
     <div class="dbox">${row('Layanan', (x.nama_produk || '-') + ' · ' + (x.jumlah || 1) + ' pasang')}${row('Sepatu', x.nama_sepatu || '-')}${row('Dicuci oleh', currentRole === 'director' ? `<select onchange="gantiTeknisi(${x.id}, this.value)" style="padding:6px;border-radius:8px;border:1px solid #cbd5e1"><option value="">Belum ditentukan</option>${[...new Set([...teknisiList.map(t => t.nama), x.teknisi].filter(Boolean))].map(n => `<option value="${esc(n)}" ${n === x.teknisi ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : esc(namaTek(x.teknisi)))}${row('Lapak', ln(x.lapak_id))}${row('Tanggal masuk', tglID(x.tgl_masuk))}${row('Mulai cuci', tglID(x.tgl_mulai))}${row('Estimasi selesai', tglID(x.tgl_keluar))}${row('Pembayaran', [x.status_bayar === 'lunas' ? '✅ Lunas' : x.status_bayar === 'belum' ? '⏳ Belum lunas' : null, rp(x.total || 0)].filter(Boolean).join(' · ') + (x.status_bayar === 'belum' ? ` <button class="bt g" style="margin-left:6px" onclick="tandaiLunas(${x.id})">Tandai Lunas</button>` : ''))}</div>
     <div class="ctitle">Ubah status pengerjaan</div>${steps}`;
   $('modalStatus').style.display = 'flex';
@@ -2133,7 +2164,7 @@ function slipLangsung(i) {
 }
 async function gantiTeknisi(id, nama) {
   const x = antriData.find(r => r.id === id); if (!x) return;
-  const { error } = await db.from('transaksi').update({ teknisi: nama || null }).eq('id', id);
+  const { error } = await db.from('transaksi').update({ teknisi: nama || null, ...(nama && x.st !== 'antri' && !tglKerja(x) ? { tgl_mulai: fd(new Date()) } : {}) }).eq('id', id);
   if (error) { alert('Gagal ubah teknisi: ' + error.message); return; }
   x.teknisi = nama || null; logAct('Koreksi pencuci ' + (x.no_invoice || '#' + id) + ' → ' + namaTek(nama));
   renderAntrian(); bukaDetail(id);
@@ -2184,7 +2215,7 @@ function ingatkan(i) {
 async function muatNotif(otomatis) {
   if (!currentRole || !currentUser) return;
   const f = q => currentLapak ? q.eq('lapak_id', currentLapak) : q;
-  const [a, k] = await Promise.all([f(db.from('transaksi').select('*').neq('status', 'diambil')),
+  const [a, k] = await Promise.all([semuaBaris(() => f(db.from('transaksi').select('*').neq('status', 'diambil'))),
     currentRole === 'director' ? db.from('kas').select('nominal').eq('status', 'menunggu') : Promise.resolve({ data: [] })]);
   if (a.error || k.error) return;
   const per = {};
@@ -2216,7 +2247,7 @@ function stopLive() { if (liveCh) { db.removeChannel(liveCh); liveCh = null; liv
 // ============ RINGKASAN OPERASIONAL (Director) ============
 async function loadOps() {
   const lf = currentLapak || $('lapFilter').value, f = q => lf ? q.eq('lapak_id', lf) : q;
-  const [a, b] = await Promise.all([f(db.from('transaksi').select('*').neq('status', 'diambil')), f(db.from('transaksi').select('id,no_invoice,customer,total,tgl_keluar').eq('status_bayar', 'belum'))]);
+  const [a, b] = await Promise.all([semuaBaris(() => f(db.from('transaksi').select('*').neq('status', 'diambil'))), semuaBaris(() => f(db.from('transaksi').select('id,no_invoice,customer,total,tgl_keluar').eq('status_bayar', 'belum')))]);
   const akt = (a.data || []).map(x => ({ ...x, st: stNorm(x.status) })), today = fd(new Date()), bl = b.data || [];
   const telat = akt.filter(x => x.st !== 'selesai' && x.tgl_keluar && x.tgl_keluar < today);
   const mini = (lb, n, sub, c) => `<div style="background:#f7f5f0;border-radius:10px;padding:10px 12px"><div class="lbl">${lb}</div><div style="font-size:22px;font-weight:700;color:${c}">${n}</div><div style="font-size:11px;color:#64748b">${sub}</div></div>`;
