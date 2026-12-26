@@ -608,7 +608,9 @@ body:not(.login-mode) header{background:#34548a;border-bottom:3px solid #ddc08c}
       <div class="card"><div class="lbl">LABA BERSIH</div><div class="big" id="lLaba">Rp 0</div></div>
       <div class="card" hidden><div class="lbl">MARGIN LABA</div><div class="big" id="lMargin">0%</div></div>
       <div class="card" hidden><div class="lbl">RASIO BIAYA</div><div class="big" id="lRasio">0%</div></div>
-      <div class="card"><div class="lbl">JUMLAH ORDER</div><div class="big" id="lOrder">0</div></div>
+      <div class="card"><div class="lbl">ITEM LUNAS</div><div class="big" id="lOrder">0</div></div>
+      <div class="card"><div class="lbl">ORDER MASUK</div><div class="big" id="lMasukOrder">0</div><div class="lbl" id="lMasukItem"></div></div>
+      <div class="card"><div class="lbl">NILAI ORDER MASUK</div><div class="big" id="lMasukNilai">Rp 0</div><div class="lbl" id="lMasukBelum"></div></div>
     </div>
     <div class="card"><div class="ctitle" style="display:flex;justify-content:space-between">Transaksi Terakhir pada Periode <a href="#" style="font-size:10px;color:#34548a;text-decoration:none" onclick="switchTab('transaksi', $('tabBtn-transaksi'));return false">Lihat semua →</a></div>
       <div class="tbl-wrap"><table><thead><tr><th>Tanggal</th><th>Keterangan</th><th>Kategori</th><th style="text-align:right">Nominal</th></tr></thead><tbody id="tblTerakhir"></tbody></table></div></div>
@@ -1654,6 +1656,13 @@ async function loadLaporan() {
   $('lOmzet').textContent = rp(m); $('lKeluar').textContent = rp(kk); $('lLaba').textContent = rp(l);
   $('lLaba').className = 'big ' + (l < 0 ? 'r' : ''); $('lMargin').textContent = pct(l); $('lRasio').textContent = pct(kk);
   $('lOrder').textContent = r.filter(x => x.order).length;
+  const [da, sa] = rentang();
+  const om = await semuaBaris(() => f(db.from('transaksi').select('id,no_invoice,jumlah,total,status_bayar').gte('tgl_masuk', da).lte('tgl_masuk', sa)));
+  const od = om.data || [], nilai = a => rp(a.reduce((s, x) => s + (x.total || 0), 0));
+  $('lMasukOrder').textContent = om.error ? '-' : new Set(od.map(x => x.no_invoice || '#' + x.id)).size;
+  $('lMasukItem').textContent = om.error ? 'Gagal dimuat' : od.reduce((s, x) => s + (x.jumlah || 1), 0) + ' pasang';
+  $('lMasukNilai').textContent = om.error ? '-' : nilai(od);
+  $('lMasukBelum').textContent = om.error ? '' : 'Belum lunas: ' + nilai(od.filter(x => x.status_bayar === 'belum'));
   $('tblTerakhir').innerHTML = r.slice(0, 8).map(x => `<tr><td style="white-space:nowrap">${tglDMY(x.tgl)}</td><td>${esc(x.ket)}</td><td>${esc(x.kategori)}</td><td style="text-align:right;font-weight:600;color:${x.jenis === 'Masuk' ? '#15803d' : '#b91c1c'}">${x.jenis === 'Masuk' ? '+' : '-'}${rp(x.nominal)}</td></tr>`).join('')
     || '<tr><td colspan="4" class="empty">Belum ada transaksi pada periode ini</td></tr>';
   const semua = !lf; $('perLapakBox').style.display = semua ? 'block' : 'none';
